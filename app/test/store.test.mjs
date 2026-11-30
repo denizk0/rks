@@ -112,6 +112,22 @@ test('saveInvoiceFiles puts bill, photos and PDF into their own dated folders', 
   assert.ok(out.pdfUrl && out.folderUrl && out.billFileUrl && out.photosUrl);
 });
 
+test('new uploads go to the live folders even when the matching Архив folders already exist', () => {
+  const { g, d } = setup();
+  vm.runInContext('var ARCHIVE_FOLDERS = { bills: ["2026-11-01"], readings: ["2026-11-20"] };', g);
+  g.organizeDrive();
+  g.saveInvoiceFiles('2026-11-20', {
+    bill: { month: '2026-11', name: 'ЕПД.pdf', base64: 'x' },
+    readings: { date: '2026-11-20', photos: [{ base64: 'a', meter: 'cold' }] },
+    pdf: { getName: () => 'Счёт.pdf' },
+  });
+  const rks = d.top.folders.find(f => f.name === 'RKS');
+  assert.deepEqual(fileNames(find(rks, 'ЕПД', '2026-11-01')), ['ЕПД.pdf']);
+  assert.deepEqual(fileNames(find(rks, 'Показания', '2026-11-20')), ['ХВС.jpg']);
+  assert.equal(find(rks, 'Архив', 'ЕПД', '2026-11-01').files.length, 0, 'Архив/ЕПД stays untouched');
+  assert.equal(find(rks, 'Архив', 'Показания', '2026-11-20').files.length, 0, 'Архив/Показания stays untouched');
+});
+
 test('saveInvoiceFiles without bill or readings creates only the invoice folder', () => {
   const { g, d } = setup();
   const out = g.saveInvoiceFiles('2026-12-21', { bill: null, readings: null, pdf: { getName: () => 'a.pdf' } });

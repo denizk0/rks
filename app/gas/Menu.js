@@ -7,6 +7,7 @@ function onOpen() {
     .addItem('Самопроверка отчёта', 'menuSelfCheck')
     .addSeparator()
     .addItem('Собрать всё в папке RKS', 'menuOrganizeDrive')
+    .addItem('Обновить список файлов', 'menuRebuildCatalog')
     .addItem('Импорт истории', 'importHistory')
     .addItem('Пробный PDF', 'menuSamplePdf')
     .addToUi();
@@ -40,6 +41,12 @@ function menuOrganizeDrive() {
     + '<p><a href="' + r.folderUrl + '" target="_blank">Открыть папку RKS</a></p></div>')
     .setWidth(380).setHeight(160);
   SpreadsheetApp.getUi().showModalDialog(html, 'RKS');
+}
+
+function menuRebuildCatalog() {
+  var r = rebuildCatalog(openBook());
+  SpreadsheetApp.getUi().alert('Список файлов обновлён (вкладка «' + CATALOG_TAB + '»): всего ' + r.total
+    + ', в рабочих папках ' + r.live + ', только в архиве ' + r.archive + '.');
 }
 
 // Temporary diagnostic (Tasks 1/8): renders a sample invoice PDF into Drive.
