@@ -7,8 +7,8 @@
 // organizeDrive() builds this tree and moves the spreadsheet into it. It is safe to run again.
 
 var DRIVE_ROOT_NAME = 'RKS';
-var DRIVE_INVOICES = ['Счета'];
-var DRIVE_TREE = [['Счета'], ['Архив', 'ЕПД'], ['Архив', 'Показания']];
+// Written by the app: Счета, ЕПД, Показания. Архив/{ЕПД,Показания} is a manual backup the app never writes to.
+var DRIVE_TREE = [['Счета'], ['ЕПД'], ['Показания'], ['Архив', 'ЕПД'], ['Архив', 'Показания']];
 
 /** Folder that is the RKS root: saved id → folder holding the sheet → any folder named RKS → new. */
 function rksRootFolder_() {
@@ -75,16 +75,41 @@ function organizeDrive() {
   return { folderUrl: root.getUrl(), movedSheet: !inRoot, done: done };
 }
 
+/** Creates the file unless one with the same name is already there (a retry never duplicates). Returns the file. */
+function putFile_(folder, blob) {
+  var it = folder.getFilesByName(blob.getName());
+  return it.hasNext() ? it.next() : folder.createFile(blob);
+}
+
+/**
+ * Writes the files of one saved invoice, each to its own dated folder (names: DriveNames.js):
+ *   files.bill      {month, name, base64}   -> ЕПД/<YYYY-MM-01>/<name>        only for a bill month not stored yet
+ *   files.readings  {date, photos[]}        -> Показания/<YYYY-MM-DD>/<ХВС.jpg …>
+ *   files.pdf       Blob                    -> Счета/<id>/Счёт ЖКУ <id>.pdf
+ * Returns the links the sheet stores: billFileUrl, photosUrl (folder), pdfUrl, folderUrl (invoice folder).
+ */
 function saveInvoiceFiles(id, files) {
-  var folder = childFolder_(folderPath_(rksRootFolder_(), DRIVE_INVOICES), id);
-  var billFileUrl = '';
-  if (files.billFile && files.billFile.base64) {
-    billFileUrl = folder.createFile(Utilities.newBlob(Utilities.base64Decode(files.billFile.base64), 'application/pdf',
-      files.billFile.name || 'ЕПД.pdf')).getUrl();
+  var root = rksRootFolder_();
+  var refs = { folderUrl: '', pdfUrl: '', billFileUrl: '', photosUrl: '' };
+
+  var invoiceFolder = childFolder_(childFolder_(root, 'Счета'), id);
+  refs.folderUrl = invoiceFolder.getUrl();
+  if (files.pdf) refs.pdfUrl = putFile_(invoiceFolder, files.pdf).getUrl();
+
+  if (files.bill && files.bill.base64 && files.bill.month) {
+    var billFolder = childFolder_(childFolder_(root, 'ЕПД'), billFolderName(files.bill.month));
+    var blob = Utilities.newBlob(Utilities.base64Decode(files.bill.base64), 'application/pdf', files.bill.name || 'ЕПД.pdf');
+    refs.billFileUrl = putFile_(billFolder, blob).getUrl();
   }
-  (files.photos || []).forEach(function (p, i) {
-    folder.createFile(Utilities.newBlob(Utilities.base64Decode(p.base64), p.mimeType || 'image/jpeg', p.name || ('фото-' + (i + 1) + '.jpg')));
-  });
-  var pdfUrl = files.pdf ? folder.createFile(files.pdf).getUrl() : '';
-  return { folderUrl: folder.getUrl(), pdfUrl: pdfUrl, billFileUrl: billFileUrl };
+
+  var r = files.readings;
+  if (r && r.date && r.photos && r.photos.length) {
+    var photoFolder = childFolder_(childFolder_(root, 'Показания'), readingsFolderName(r.date));
+    var names = photoFileNames(r.photos);
+    r.photos.forEach(function (p, i) {
+      putFile_(photoFolder, Utilities.newBlob(Utilities.base64Decode(p.base64), p.mimeType || 'image/jpeg', names[i]));
+    });
+    refs.photosUrl = photoFolder.getUrl();
+  }
+  return refs;
 }

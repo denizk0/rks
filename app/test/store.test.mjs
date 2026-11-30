@@ -13,7 +13,8 @@ function fakeDrive({ sheetParent = null, existingRks = false } = {}) {
       getId() { return this.id; }, getName() { return this.name; }, getUrl() { return 'https://drive/' + this.id; },
       getFoldersByName(nm) { const hit = this.folders.filter(x => x.name === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
       createFolder(nm) { return mkFolder(nm, this); },
-      createFile(blob) { const file = { getUrl: () => 'https://drive/file/' + (++n), blob }; this.files.push(file); return file; },
+      createFile(blob) { const file = { getUrl: () => 'https://drive/file/' + (++n), getName: () => blob.getName(), blob }; this.files.push(file); return file; },
+      getFilesByName(nm) { const hit = this.files.filter(x => x.getName() === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
     };
     folders.set(f.id, f);
     if (parent) parent.folders.push(f);
@@ -42,7 +43,7 @@ function setup(opts) {
   const props = {};
   g.DriveApp = d.DriveApp;
   g.PropertiesService = { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) };
-  g.Utilities = { newBlob: (bytes, type, name) => ({ bytes, type, name }), base64Decode: s => s };
+  g.Utilities = { newBlob: (bytes, type, name) => ({ bytes, type, getName: () => name }), base64Decode: s => s };
   return { g, d, props };
 }
 
@@ -54,7 +55,7 @@ test('organizeDrive creates RKS, the tree, and moves the sheet in', () => {
   const rks = d.top.folders.find(f => f.name === 'RKS');
   assert.ok(rks);
   assert.equal(props.DRIVE_FOLDER_ID, rks.id);
-  assert.deepEqual([...names(rks)].sort(), ['Архив', 'Счета']);
+  assert.deepEqual([...names(rks)].sort(), ['Архив', 'ЕПД', 'Показания', 'Счета']);
   const archive = rks.folders.find(f => f.name === 'Архив');
   assert.deepEqual([...names(archive)].sort(), ['ЕПД', 'Показания']);
   assert.equal(d.sheet.parents[0], rks);
@@ -91,11 +92,75 @@ test('organizeDrive creates the dated archive folders from ARCHIVE_FOLDERS, once
   assert.equal(again.done.length, 0);
 });
 
-test('saveInvoiceFiles writes into RKS/Счета/<ID>', () => {
+const find = (folder, ...path) => path.reduce((f, nm) => f && f.folders.find(x => x.name === nm), folder);
+const fileNames = f => f.files.map(x => x.getName());
+
+test('saveInvoiceFiles puts bill, photos and PDF into their own dated folders', () => {
   const { g, d } = setup();
-  const out = g.saveInvoiceFiles('2026-11-20', { photos: [{ base64: 'x' }], pdf: { name: 'a.pdf' } });
+  const out = g.saveInvoiceFiles('2026-11-20', {
+    bill: { month: '2026-11', name: 'ЕПД Мск_long.pdf', base64: 'x' },
+    readings: { date: '2026-11-20', photos: [{ base64: 'a', meter: 'cold' }, { base64: 'b', meter: 'hot' },
+      { base64: 'c', meter: 'day' }, { base64: 'd', meter: 'night' }] },
+    pdf: { getName: () => 'Счёт ЖКУ 2026-11-20.pdf' },
+  });
   const rks = d.top.folders.find(f => f.name === 'RKS');
-  const inv = rks.folders.find(f => f.name === 'Счета').folders.find(f => f.name === '2026-11-20');
-  assert.equal(inv.files.length, 2);
-  assert.ok(out.pdfUrl && out.folderUrl);
+  assert.deepEqual(fileNames(find(rks, 'Счета', '2026-11-20')), ['Счёт ЖКУ 2026-11-20.pdf']);
+  assert.deepEqual(fileNames(find(rks, 'ЕПД', '2026-11-01')), ['ЕПД Мск_long.pdf']);
+  assert.deepEqual(fileNames(find(rks, 'Показания', '2026-11-20')),
+    ['ХВС.jpg', 'ГВС (носитель).jpg', 'Электричество день.jpg', 'Электричество ночь.jpg']);
+  assert.equal(find(rks, 'Архив'), undefined, 'the app never writes to the archive');
+  assert.ok(out.pdfUrl && out.folderUrl && out.billFileUrl && out.photosUrl);
+});
+
+test('saveInvoiceFiles without bill or readings creates only the invoice folder', () => {
+  const { g, d } = setup();
+  const out = g.saveInvoiceFiles('2026-12-21', { bill: null, readings: null, pdf: { getName: () => 'a.pdf' } });
+  const rks = d.top.folders.find(f => f.name === 'RKS');
+  assert.deepEqual([...names(rks)], ['Счета']);
+  assert.equal(out.billFileUrl, '');
+  assert.equal(out.photosUrl, '');
+});
+
+test('saveInvoiceFiles is idempotent: a retry does not duplicate files', () => {
+  const { g, d } = setup();
+  const files = () => ({
+    bill: { month: '2026-11', name: 'b.pdf', base64: 'x' },
+    readings: { date: '2026-11-20', photos: [{ base64: 'a', meter: 'cold' }] },
+    pdf: { getName: () => 'p.pdf' },
+  });
+  g.saveInvoiceFiles('2026-11-20', files());
+  g.saveInvoiceFiles('2026-11-20', files());
+  const rks = d.top.folders.find(f => f.name === 'RKS');
+  assert.equal(find(rks, 'ЕПД', '2026-11-01').files.length, 1);
+  assert.equal(find(rks, 'Показания', '2026-11-20').files.length, 1);
+  assert.equal(find(rks, 'Счета', '2026-11-20').files.length, 1);
+});
+
+test('photoFileNames: meter names, duplicates and unknowns fall back to «Фото N»', () => {
+  const g = loadGas();
+  const n = g.photoFileNames([
+    { meter: 'cold', mimeType: 'image/jpeg' }, { meter: 'cold' }, { meter: 'unknown' }, { mimeType: 'image/png' }, { meter: 'night', mimeType: 'image/png' },
+  ]);
+  assert.equal(n.join('|'), 'ХВС.jpg|Фото 2.jpg|Фото 3.jpg|Фото 4.png|Электричество ночь.png');
+});
+
+test('billFolderName / readingsFolderName follow the inbox conventions', () => {
+  const g = loadGas();
+  assert.equal(g.billFolderName('2026-11'), '2026-11-01');
+  assert.equal(g.readingsFolderName('2026-11-20'), '2026-11-20');
+});
+
+test('driveFilesFor_: the bill file goes up only for a month the sheet does not have; photos only with readings', () => {
+  const g = loadGas();
+  const bill = { month: '2026-11' };
+  const payload = { bill, billFile: { name: 'b.pdf', base64: 'x' }, photos: [{ base64: 'a', meter: 'cold' }],
+    readings: { date: '2026-11-20', cold: 1, hot: 1, day: 1, night: 1 } };
+  const fresh = g.driveFilesFor_({ bills: [] }, payload, 'PDF');
+  assert.equal(fresh.bill.month, '2026-11');
+  assert.equal(fresh.readings.date, '2026-11-20');
+  assert.equal(fresh.readings.photos.length, 1);
+  const known = g.driveFilesFor_({ bills: [{ month: '2026-11' }] }, payload, 'PDF');
+  assert.equal(known.bill, null);
+  const noReadings = g.driveFilesFor_({ bills: [] }, { ...payload, readings: null }, 'PDF');
+  assert.equal(noReadings.readings, null);
 });

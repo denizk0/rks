@@ -65,11 +65,12 @@ rks/
     │   ├── ReportModel.js      #   report layout (SUMIFS formulas) + reference totals
     │   ├── Rows.js             #   tab headers and model ↔ row mapping
     │   ├── Util.js             #   rounding, money/number/month formatting (Russian)
+    │   ├── DriveNames.js       #   Drive folder and file names (ЕПД/YYYY-MM-01, Показания/YYYY-MM-DD, ХВС.jpg …)
     │   │   ── adapters (Apps Script only) ──
     │   ├── Api.js              #   doGet + google.script.run endpoints (api*)
     │   ├── Repo.js             #   Sheets: create tabs, read state, append rows
     │   ├── Report.js           #   «Отчёт» tab: formulas, formats, charts, self-check
-    │   ├── Store.js            #   Drive layout: one folder RKS (sheet, Счета/<ID>/, Архив/)
+    │   ├── Store.js            #   Drive: one folder RKS; writes ЕПД/, Показания/, Счета/ (Архив/ is manual)
     │   ├── Gemini.js           #   UrlFetchApp → Gemini generateContent
     │   ├── Pdf.js              #   invoice HTML → PDF
     │   ├── Settings.js         #   Script Properties (key, model, invoice footer)
@@ -111,7 +112,7 @@ flowchart LR
     MENU["Menu.js · History.js"]
   end
   SHEET[("Google Sheet<br/>Показания · ЕПД · Счета<br/>Начисления · Отчёт")]
-  DRIVE[("Google Drive<br/>RKS/ — таблица, Счета/{ID}/, Архив/")]
+  DRIVE[("Google Drive<br/>RKS/ — таблица, ЕПД, Показания, Счета, Архив")]
   PROPS[("Script Properties<br/>key · model · footer")]
   GEM["Gemini API"]
   UI -- "google.script.run" --> API
@@ -153,7 +154,7 @@ flowchart LR
 2. Checks the readings again and recomputes the invoice. This is the same code the preview uses.
 3. Rejects a duplicate invoice ID, a missing value, a reading date that isn't later than the last invoiced one, and any meter value lower than the last one.
 4. Renders the PDF.
-5. Saves the EPD, the photos and the PDF to Drive in `RKS/Счета/<ID>/`.
+5. Saves the files to Drive, each in its own dated folder (see [Google Drive](#google-drive-everything-in-one-folder)): the EPD in `RKS/ЕПД/<YYYY-MM-01>/` (only if that bill month is new), the photos in `RKS/Показания/<YYYY-MM-DD>/` named by meter, the PDF in `RKS/Счета/<ID>/`. A retry never duplicates a file.
 6. Adds rows to the «Показания», «ЕПД», «Счета» and «Начисления» tabs. Bill rows are only added the first time that month's EPD is saved.
 7. Rebuilds «Отчёт».
 8. Sends the PDF back to the browser, which downloads it.
@@ -179,13 +180,17 @@ Everything the project owns in Google lives in a single Drive folder, `RKS`:
 ```
 RKS/
 ├── <the spreadsheet>             # the Apps Script project is bound to it, so the code moves with it
-├── Счета/<ID>/                   # EPD, photos and PDF of every saved invoice (written by the app)
+├── ЕПД/YYYY-MM-01/               # the bill of each month, uploaded by the app (same naming as inbox/bills)
+├── Показания/YYYY-MM-DD/         # the 4 meter photos of each reading, uploaded by the app: ХВС.jpg, ГВС (носитель).jpg,
+│                                 #   Электричество день.jpg, Электричество ночь.jpg (same naming as inbox/readings)
+├── Счета/<ID>/                   # «Счёт ЖКУ <ID>.pdf» of every saved invoice, uploaded by the app
 └── Архив/
-    ├── ЕПД/YYYY-MM-01/           # mirror of the local inbox/bills (files dragged in by hand)
-    └── Показания/YYYY-MM-DD/     # mirror of the local inbox/readings (files dragged in by hand)
+    ├── ЕПД/YYYY-MM-01/           # manual backup of the local inbox/bills (files dragged in by hand)
+    └── Показания/YYYY-MM-DD/     # manual backup of the local inbox/readings (files dragged in by hand)
 ```
 
 - **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. It also creates the dated subfolders of `Архив/`, taken from the local `inbox/` by `npm run archive` (see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
+- **Live files vs. archive.** The app writes only `ЕПД/`, `Показания/` and `Счета/`, one dated folder per bill, reading and invoice, so the tree grows by one small folder per month and nothing is ever listed in bulk. `Архив/` holds the history you copied in by hand; the app never reads or writes it. The sheet stores the links: the «ЕПД» tab the bill file, «Показания» the photos folder, «Счета» the PDF.
 - **Not in Drive on purpose:** `.env` (secrets) and the code (it lives in git).
 - **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: the dated folders already exist in Drive, so drag the files of each local folder into the Drive folder with the same name (`inbox/bills/2026-11-01/*` → `Архив/ЕПД/2026-11-01/`). To add a new month, make its local folder, run `npm run archive` and `npm run deploy`, then use the menu item again. The app never reads `Архив/`.
 - To restore a computer, copy `Архив/` back to `inbox/` (see [Setup from scratch](#setup-from-scratch)).
@@ -345,7 +350,7 @@ The sheet, the script project and the web app already exist. You only need the c
    npm run env                 # .env → gas/Env.js + .clasp.json
    clasp login                 # browser sign-in with the sheet owner's account
    clasp list-deployments      # should list WEBAPP_DEPLOYMENT_ID — proves login and access work
-   npm test                    # all 111 tests should pass
+   npm test                    # all 116 tests should pass
    ```
 
 ### B. Brand-new deployment (new sheet or new Google account)

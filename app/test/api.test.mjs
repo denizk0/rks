@@ -8,7 +8,7 @@ const g = loadGas();
 const nov = g.parseBill(await pdfToItems(billPath('2026-11')));
 const last = { date: '2026-11-20', month: '2026-11', cold: 289.303, hot: 95.028, day: 4983.49, night: 1923.67 };
 const dec = { date: '2026-12-20', month: '2026-12', cold: 298.5, hot: 99.5, day: 5100.0, night: 1980.0 };
-const refs = { folderUrl: 'https://drive/folder', pdfUrl: 'https://drive/pdf', billFileUrl: 'https://drive/bill' };
+const refs = { folderUrl: 'https://drive/folder', photosUrl: 'https://drive/photos', pdfUrl: 'https://drive/pdf', billFileUrl: 'https://drive/bill' };
 const payload = { bill: nov, billFile: { name: 'ЕПД.pdf', base64: '' }, photos: [], readings: dec, date: '2026-12-21', recalcOverrides: {}, adjustment: null };
 const col = name => g.INVOICES_HEADERS.indexOf(name);
 
@@ -23,7 +23,7 @@ test('December save records: reading, invoice and 9 charge rows', () => {
   const r = scenario(true);
   assert.equal(r.readingRow[0], '2026-12-20');
   assert.equal(r.readingRow[6], 'приложение');
-  assert.equal(r.readingRow[7], refs.folderUrl);
+  assert.equal(r.readingRow[7], refs.photosUrl);
   assert.equal(r.invoiceRow[col('ID')], '2026-12-20');
   assert.equal(r.invoiceRow[col('Итого ЖКУ')], 5239.82);
   assert.equal(r.invoiceRow[col('ЕПД (месяцы)')], '2026-11');
