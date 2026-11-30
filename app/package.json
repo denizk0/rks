@@ -1,0 +1,15 @@
+{
+  "name": "rks-billing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "push": "clasp push -f",
+    "history": "node tools/build-history.mjs",
+    "secrets": "node tools/make-secrets.mjs",
+    "eval": "node tools/gemini-eval.mjs"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "4.10.38"
+  }
+}
