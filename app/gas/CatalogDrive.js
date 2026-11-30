@@ -1,0 +1,71 @@
+// «Файлы» tab (Apps Script only): scans the RKS Drive folder and rewrites the catalog of all files.
+// The rows are built by Catalog.js (pure). Live folders (ЕПД, Показания, Счета) are read first; the same
+// section/date/file in Архив is used only when the live folder doesn't have it.
+
+var CATALOG_TAB = 'Файлы';
+
+/** Child folder by name, or null — unlike childFolder_ this never creates anything. */
+function existingFolder_(parent, name) {
+  if (!parent) return null;
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : null;
+}
+
+function entryOf_(file, section, folder, source) {
+  return {
+    section: section, folder: folder, source: source,
+    name: file.getName(), id: file.getId(), mime: file.getMimeType(), size: file.getSize(),
+    updated: Utilities.formatDate(file.getLastUpdated(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm'),
+    url: file.getUrl(),
+  };
+}
+
+function entriesIn_(base, source, out) {
+  CATALOG_SECTIONS.forEach(function (s) {
+    var sectionFolder = existingFolder_(base, s.section);
+    if (!sectionFolder) return;
+    var loose = sectionFolder.getFiles();
+    while (loose.hasNext()) out.push(entryOf_(loose.next(), s.section, '', source));
+    var dated = sectionFolder.getFolders();
+    while (dated.hasNext()) {
+      var folder = dated.next();
+      var files = folder.getFiles();
+      while (files.hasNext()) out.push(entryOf_(files.next(), s.section, folder.getName(), source));
+    }
+  });
+}
+
+/** Every file under RKS/{ЕПД,Показания,Счета} (live) and RKS/Архив/{ЕПД,Показания,Счета} (archive). */
+function listDriveEntries_(root) {
+  var out = [];
+  entriesIn_(root, 'live', out);
+  entriesIn_(existingFolder_(root, 'Архив'), 'archive', out);
+  return out;
+}
+
+/** Rewrites the «Файлы» tab from Drive. Returns {total, live, archive} — what the tab now lists. */
+function rebuildCatalog(ss) {
+  var entries = mergeCatalog(listDriveEntries_(rksRootFolder_()));
+  var rows = entries.map(function (e) {
+    var row = catalogRow(e);
+    row[2] = isoToDate_(row[2]);
+    return row;
+  });
+  var sh = ss.getSheetByName(CATALOG_TAB) || ss.insertSheet(CATALOG_TAB);
+  sh.clear();
+  var width = CATALOG_HEADERS.length;
+  sh.getRange(1, 1, 1, width).setValues([CATALOG_HEADERS]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  if (rows.length) {
+    sh.getRange(2, 4, rows.length, 1).setNumberFormat('@');
+    sh.getRange(2, 3, rows.length, 1).setNumberFormat(DATE_FMT);
+    sh.getRange(2, 8, rows.length, 1).setNumberFormat('0.0');
+    sh.getRange(2, 1, rows.length, width).setValues(rows);
+  }
+  sh.autoResizeColumns(1, width);
+  return {
+    total: entries.length,
+    live: entries.filter(function (e) { return e.source === 'live'; }).length,
+    archive: entries.filter(function (e) { return e.source === 'archive'; }).length,
+  };
+}

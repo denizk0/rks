@@ -164,8 +164,15 @@ function apiSaveInvoice(payload) {
     var refs = saveInvoiceFiles(p.invoice.id, driveFilesFor_(st, payload, pdf));
     appendRecords(ss, buildSaveRecords(st, payload, p.invoice, refs));
     rebuildReport(ss);
+    var warnings = p.warnings.slice();
+    try {
+      rebuildCatalog(ss);
+    } catch (e) {
+      // The invoice is already saved; a stale file list must not turn that into an error.
+      warnings.push('Список файлов не обновлён: ' + e.message + ' (меню RKS → Обновить список файлов)');
+    }
     return { id: p.invoice.id, total: p.invoice.total, pdfBase64: Utilities.base64Encode(pdf.getBytes()), pdfName: pdf.getName(),
-      folderUrl: refs.folderUrl, errors: [], warnings: p.warnings };
+      folderUrl: refs.folderUrl, errors: [], warnings: warnings };
   } catch (e) {
     return { errors: [e.message], warnings: [] };
   } finally {

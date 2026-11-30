@@ -66,11 +66,13 @@ rks/
     │   ├── Rows.js             #   tab headers and model ↔ row mapping
     │   ├── Util.js             #   rounding, money/number/month formatting (Russian)
     │   ├── DriveNames.js       #   Drive folder and file names (ЕПД/YYYY-MM-01, Показания/YYYY-MM-DD, ХВС.jpg …)
+    │   ├── Catalog.js          #   «Файлы» tab rows: title, category, date, links; live-folder-first, then Архив
     │   │   ── adapters (Apps Script only) ──
     │   ├── Api.js              #   doGet + google.script.run endpoints (api*)
     │   ├── Repo.js             #   Sheets: create tabs, read state, append rows
     │   ├── Report.js           #   «Отчёт» tab: formulas, formats, charts, self-check
     │   ├── Store.js            #   Drive: one folder RKS; writes ЕПД/, Показания/, Счета/ (Архив/ is manual)
+    │   ├── CatalogDrive.js     #   scans RKS/ and RKS/Архив/ and rewrites the «Файлы» tab
     │   ├── Gemini.js           #   UrlFetchApp → Gemini generateContent
     │   ├── Pdf.js              #   invoice HTML → PDF
     │   ├── Settings.js         #   Script Properties (key, model, invoice footer)
@@ -111,7 +113,7 @@ flowchart LR
     ADP["Adapters<br/>Repo · Report · Store · Gemini · Pdf · Settings"]
     MENU["Menu.js · History.js"]
   end
-  SHEET[("Google Sheet<br/>Показания · ЕПД · Счета<br/>Начисления · Отчёт")]
+  SHEET[("Google Sheet<br/>Показания · ЕПД · Счета<br/>Начисления · Отчёт · Файлы")]
   DRIVE[("Google Drive<br/>RKS/ — таблица, ЕПД, Показания, Счета, Архив")]
   PROPS[("Script Properties<br/>key · model · footer")]
   GEM["Gemini API"]
@@ -156,7 +158,7 @@ flowchart LR
 4. Renders the PDF.
 5. Saves the files to Drive, each in its own dated folder (see [Google Drive](#google-drive-everything-in-one-folder)): the EPD in `RKS/ЕПД/<YYYY-MM-01>/` (only if that bill month is new), the photos in `RKS/Показания/<YYYY-MM-DD>/` named by meter, the PDF in `RKS/Счета/<ID>/`. A retry never duplicates a file.
 6. Adds rows to the «Показания», «ЕПД», «Счета» and «Начисления» tabs. Bill rows are only added the first time that month's EPD is saved.
-7. Rebuilds «Отчёт».
+7. Rebuilds «Отчёт» and the «Файлы» catalog. If the catalog can't be rebuilt, the invoice is still saved and a warning says so.
 8. Sends the PDF back to the browser, which downloads it.
 
 The invoice ID is the reading date `YYYY-MM-DD`, or the invoice date if there are no readings.
@@ -170,6 +172,7 @@ The invoice ID is the reading date `YYYY-MM-DD`, or the invoice date if there ar
 | «Счета» (invoices) | invoice | readings from/to, per-meter prev/curr/consumption/tariff/amount, heating, hot-water energy, recalculations, adjustment, total, bill months covered, PDF link |
 | «Начисления» (charges) | (invoice, month, article) | the invoice spread over calendar months; source for the report |
 | «Отчёт» (report) | month | SUMIFS over «ЕПД» and «Начисления»: billed vs. tenant vs. owner per article, tenant share %, yearly totals, 2 charts |
+| «Файлы» (files) | Drive file | catalog of every bill, photo and invoice PDF in Drive: title, category, date, month, folder, source (рабочая папка / архив), type, size, modified, «Открыть» and «Скачать» links, file ID. Rewritten from Drive after every save and by «RKS → Обновить список файлов». Never edit it by hand |
 
 The old «RKS Meters» tab is never touched. It stays as the archive.
 
@@ -190,9 +193,10 @@ RKS/
 ```
 
 - **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. It also creates the dated subfolders of `Архив/`, taken from the local `inbox/` by `npm run archive` (see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
-- **Live files vs. archive.** The app writes only `ЕПД/`, `Показания/` and `Счета/`, one dated folder per bill, reading and invoice, so the tree grows by one small folder per month and nothing is ever listed in bulk. `Архив/` holds the history you copied in by hand; the app never reads or writes it. The sheet stores the links: the «ЕПД» tab the bill file, «Показания» the photos folder, «Счета» the PDF.
+- **Live files vs. archive.** The app writes only `ЕПД/`, `Показания/` and `Счета/`, one dated folder per bill, reading and invoice, so the tree grows by one small folder per month and nothing is ever listed in bulk. `Архив/` holds the history you copied in by hand; the app never writes to it, even when the matching dated folder exists there. The sheet stores the links: the «ЕПД» tab the bill file, «Показания» the photos folder, «Счета» the PDF.
+- **Catalog and the archive fallback.** The «Файлы» tab lists every file. For each section, dated folder and file name it looks in the live folder first (`ЕПД/`, `Показания/`, `Счета/`) and takes the `Архив/` copy only if the live folder doesn't have it. When both have the same file, the row points to the live one. This is the only place the app reads `Архив/`.
 - **Not in Drive on purpose:** `.env` (secrets) and the code (it lives in git).
-- **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: the dated folders already exist in Drive, so drag the files of each local folder into the Drive folder with the same name (`inbox/bills/2026-11-01/*` → `Архив/ЕПД/2026-11-01/`). To add a new month, make its local folder, run `npm run archive` and `npm run deploy`, then use the menu item again. The app never reads `Архив/`.
+- **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: the dated folders already exist in Drive, so drag the files of each local folder into the Drive folder with the same name (`inbox/bills/2026-11-01/*` → `Архив/ЕПД/2026-11-01/`). To add a new month, make its local folder, run `npm run archive` and `npm run deploy`, then use the menu item again. After dragging files into `Архив/`, run «RKS → Обновить список файлов» so they show up in «Файлы».
 - To restore a computer, copy `Архив/` back to `inbox/` (see [Setup from scratch](#setup-from-scratch)).
 
 ### Billing rules (summary — the spec is authoritative)
@@ -454,6 +458,7 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
 | Собрать всё в папке RKS | create the Drive folder tree and move the sheet into `RKS` (safe to repeat) |
+| Обновить список файлов | rewrite the «Файлы» tab from Drive (also done after every save) |
 | Импорт истории | one-time history import (refuses if the tabs already have data) |
 | Пробный PDF | diagnostic: writes a sample invoice PDF into the Drive folder `RKS` |
 
