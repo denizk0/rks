@@ -1,6 +1,7 @@
 // Drive layout: organizeDrive() and saveInvoiceFiles() against an in-memory fake of DriveApp.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { loadGas } from './gas-context.mjs';
 
 function fakeDrive({ sheetParent = null, existingRks = false } = {}) {
@@ -75,6 +76,19 @@ test('a sheet that already sits in an RKS folder makes that folder the root', ()
   const r = g.organizeDrive();
   assert.equal(d.sheet.moved, 0);
   assert.equal(r.movedSheet, false);
+});
+
+test('organizeDrive creates the dated archive folders from ARCHIVE_FOLDERS, once', () => {
+  const { g, d } = setup();
+  vm.runInContext('var ARCHIVE_FOLDERS = { bills: ["2025-11-01", "2025-12-01"], readings: ["2025-08-18"] };', g);
+  const first = g.organizeDrive();
+  const rks = d.top.folders.find(f => f.name === 'RKS');
+  const archive = rks.folders.find(f => f.name === 'Архив');
+  assert.deepEqual(names(archive.folders.find(f => f.name === 'ЕПД')), ['2025-11-01', '2025-12-01']);
+  assert.deepEqual(names(archive.folders.find(f => f.name === 'Показания')), ['2025-08-18']);
+  assert.ok(first.done.some(s => s.includes('ЕПД') && s.includes('2')));
+  const again = g.organizeDrive();
+  assert.equal(again.done.length, 0);
 });
 
 test('saveInvoiceFiles writes into RKS/Счета/<ID>', () => {

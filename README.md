@@ -82,12 +82,14 @@ rks/
     │   │   ── generated, not in git ──
     │   ├── Env.js              #   `npm run env` → `var ENV = {...}` (sheet ID, deployment ID, serials)
     │   ├── HistoryData.js      #   `npm run history` → data for «Импорт истории»
+    │   ├── ArchiveFolders.js   #   `npm run archive` → dated folder names for Drive «Архив»
     │   └── Secrets.js          #   `npm run secrets` → one-time key bootstrap; delete after use
     ├── test/                   # node:test suites (*.test.mjs), fixtures, gas-context.mjs
     └── tools/
         ├── make-env.mjs        # builds gas/Env.js and .clasp.json from ../.env (prints key names only)
         ├── deploy.mjs          # make-env + clasp push + update the web app deployment
         ├── build-history.mjs   # builds gas/HistoryData.js from data/ + inbox/bills
+        ├── make-archive-folders.mjs # builds gas/ArchiveFolders.js from the dated folders of ../inbox
         ├── make-secrets.mjs    # builds gas/Secrets.js from ../.env (prints key names only)
         ├── gemini-eval.mjs     # measures Gemini accuracy on 15 labelled photo sets
         └── pdf-items.mjs       # PDF → {str, x, y, w} text items (Node twin of the browser step)
@@ -179,13 +181,13 @@ RKS/
 ├── <the spreadsheet>             # the Apps Script project is bound to it, so the code moves with it
 ├── Счета/<ID>/                   # EPD, photos and PDF of every saved invoice (written by the app)
 └── Архив/
-    ├── ЕПД/YYYY-MM-01/           # mirror of the local inbox/bills (copied by hand)
-    └── Показания/YYYY-MM-DD/     # mirror of the local inbox/readings (copied by hand)
+    ├── ЕПД/YYYY-MM-01/           # mirror of the local inbox/bills (files dragged in by hand)
+    └── Показания/YYYY-MM-DD/     # mirror of the local inbox/readings (files dragged in by hand)
 ```
 
-- **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
+- **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. It also creates the dated subfolders of `Архив/`, taken from the local `inbox/` by `npm run archive` (see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
 - **Not in Drive on purpose:** `.env` (secrets) and the code (it lives in git).
-- **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: drag `inbox/bills/*` into `Архив/ЕПД/` and `inbox/readings/*` into `Архив/Показания/`. The app never reads `Архив/`.
+- **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: the dated folders already exist in Drive, so drag the files of each local folder into the Drive folder with the same name (`inbox/bills/2026-11-01/*` → `Архив/ЕПД/2026-11-01/`). To add a new month, make its local folder, run `npm run archive` and `npm run deploy`, then use the menu item again. The app never reads `Архив/`.
 - To restore a computer, copy `Архив/` back to `inbox/` (see [Setup from scratch](#setup-from-scratch)).
 
 ### Billing rules (summary — the spec is authoritative)
@@ -343,7 +345,7 @@ The sheet, the script project and the web app already exist. You only need the c
    npm run env                 # .env → gas/Env.js + .clasp.json
    clasp login                 # browser sign-in with the sheet owner's account
    clasp list-deployments      # should list WEBAPP_DEPLOYMENT_ID — proves login and access work
-   npm test                    # all 110 tests should pass
+   npm test                    # all 111 tests should pass
    ```
 
 ### B. Brand-new deployment (new sheet or new Google account)
@@ -508,6 +510,7 @@ Run everything from `app/`:
 | `npm run push` | `npm run env`, then `clasp push -f` |
 | `npm run deploy [-- "description"]` | `npm run push`, then `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>` |
 | `npm run history` | builds `gas/HistoryData.js` for «Импорт истории» |
+| `npm run archive` | builds `gas/ArchiveFolders.js` (dated folder names of `inbox/`) for «Собрать всё в папке RKS» |
 | `npm run secrets` | builds `gas/Secrets.js` from `../.env` |
 | `npm run eval [model …]` | Gemini accuracy on 15 labelled photo sets (60 photos), using the real meter serials; needs `.env` and `inbox/readings/` |
 
