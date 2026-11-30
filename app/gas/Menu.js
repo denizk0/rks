@@ -6,6 +6,7 @@ function onOpen() {
     .addItem('Перестроить отчёт', 'menuRebuildReport')
     .addItem('Самопроверка отчёта', 'menuSelfCheck')
     .addSeparator()
+    .addItem('Собрать всё в папке RKS', 'menuOrganizeDrive')
     .addItem('Импорт истории', 'importHistory')
     .addItem('Пробный PDF', 'menuSamplePdf')
     .addToUi();
@@ -30,6 +31,15 @@ function menuRebuildReport() {
 function menuSelfCheck() {
   var issues = reportSelfCheck(openBook());
   SpreadsheetApp.getUi().alert(issues.length ? 'Расхождения:\n' + issues.join('\n') : 'Расхождений нет.');
+}
+
+function menuOrganizeDrive() {
+  var r = organizeDrive();
+  var html = HtmlService.createHtmlOutput(
+    '<div style="font-family:Arial;font-size:14px"><p>' + (r.done.length ? r.done.join('<br>') : 'Всё уже на месте.') + '</p>'
+    + '<p><a href="' + r.folderUrl + '" target="_blank">Открыть папку RKS</a></p></div>')
+    .setWidth(380).setHeight(160);
+  SpreadsheetApp.getUi().showModalDialog(html, 'RKS');
 }
 
 // Temporary diagnostic (Tasks 1/8): renders a sample invoice PDF into Drive.

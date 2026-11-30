@@ -8,6 +8,7 @@ of what the tenant paid and what the owner paid.
 
 - **Who uses it:** only the owner. The tenant only receives the PDF.
 - **Where it runs:** a web app link that works in a phone or desktop browser, plus an «RKS» menu in the sheet.
+- **Where the files are:** one Google Drive folder, `RKS`: the sheet (with the script), the invoice archive and a backup of the bills and photos. See [Google Drive](#google-drive-everything-in-one-folder).
 - **What it costs:** nothing beyond a Gemini API key (free tier is enough). Only the meter photos are sent to Gemini. The bill PDF never leaves Google.
 
 The full agreed design (in Russian) is in
@@ -20,12 +21,13 @@ the implementation plan in [`docs/superpowers/plans/`](docs/superpowers/plans/).
 
 1. [File structure](#file-structure)
 2. [Architecture](#architecture)
-3. [Setup from scratch](#setup-from-scratch)
-4. [Deployment (shipping a change)](#deployment-shipping-a-change)
-5. [Monthly use](#monthly-use)
-6. [Settings and secrets](#settings-and-secrets)
-7. [Tests and local tools](#tests-and-local-tools)
-8. [Troubleshooting](#troubleshooting)
+3. [Calculation algorithm](#calculation-algorithm)
+4. [Setup from scratch](#setup-from-scratch)
+5. [Deployment (shipping a change)](#deployment-shipping-a-change)
+6. [Monthly use](#monthly-use)
+7. [Settings and secrets](#settings-and-secrets)
+8. [Tests and local tools](#tests-and-local-tools)
+9. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -67,7 +69,7 @@ rks/
     │   ├── Api.js              #   doGet + google.script.run endpoints (api*)
     │   ├── Repo.js             #   Sheets: create tabs, read state, append rows
     │   ├── Report.js           #   «Отчёт» tab: formulas, formats, charts, self-check
-    │   ├── Store.js            #   Drive archive RKS/Счета/<ID>/
+    │   ├── Store.js            #   Drive layout: one folder RKS (sheet, Счета/<ID>/, Архив/)
     │   ├── Gemini.js           #   UrlFetchApp → Gemini generateContent
     │   ├── Pdf.js              #   invoice HTML → PDF
     │   ├── Settings.js         #   Script Properties (key, model, invoice footer)
@@ -107,7 +109,7 @@ flowchart LR
     MENU["Menu.js · History.js"]
   end
   SHEET[("Google Sheet<br/>Показания · ЕПД · Счета<br/>Начисления · Отчёт")]
-  DRIVE[("Google Drive<br/>RKS/Счета/{ID}/")]
+  DRIVE[("Google Drive<br/>RKS/ — таблица, Счета/{ID}/, Архив/")]
   PROPS[("Script Properties<br/>key · model · footer")]
   GEM["Gemini API"]
   UI -- "google.script.run" --> API
@@ -168,6 +170,24 @@ The invoice ID is the reading date `YYYY-MM-DD`, or the invoice date if there ar
 
 The old «RKS Meters» tab is never touched. It stays as the archive.
 
+### Google Drive: everything in one folder
+
+Everything the project owns in Google lives in a single Drive folder, `RKS`:
+
+```
+RKS/
+├── <the spreadsheet>             # the Apps Script project is bound to it, so the code moves with it
+├── Счета/<ID>/                   # EPD, photos and PDF of every saved invoice (written by the app)
+└── Архив/
+    ├── ЕПД/YYYY-MM-01/           # mirror of the local inbox/bills (copied by hand)
+    └── Показания/YYYY-MM-DD/     # mirror of the local inbox/readings (copied by hand)
+```
+
+- **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
+- **Not in Drive on purpose:** `.env` (secrets) and the code (it lives in git).
+- **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: drag `inbox/bills/*` into `Архив/ЕПД/` and `inbox/readings/*` into `Архив/Показания/`. The app never reads `Архив/`.
+- To restore a computer, copy `Архив/` back to `inbox/` (see [Setup from scratch](#setup-from-scratch)).
+
 ### Billing rules (summary — the spec is authoritative)
 
 | Line | How it's calculated |
@@ -181,6 +201,116 @@ The old «RKS Meters» tab is never touched. It stays as the archive.
 - **Never charged:** the overdue-verification penalty, капремонт, содержание, ТКО, ВДГО, insurance and late fees (пени).
 - **Each EPD is billed exactly once.** Bills before `FIRST_BILLABLE_MONTH` (`2026-11`) are reference only.
 - **Rounding:** each line is rounded to kopecks, and the total is the sum of the lines.
+
+---
+
+## Calculation algorithm
+
+The exact steps behind one tenant invoice. The code is `app/gas/Invoice.js` (`computeInvoice`), `Readings.js`,
+`Classify.js` and `Util.js`. The preview and the save run the same function, so the PDF always equals the preview.
+The agreed rules are in the spec; this section describes what the code does with them.
+
+### Inputs
+
+| Input | Where it comes from |
+|---|---|
+| Bills | the «ЕПД» tab: one parsed EPD per month, every service line with volume, tariff, «Начислено» (charged) and «Перерасчёты» (recalculation) |
+| Previous readings | the last row of «Показания» |
+| New readings (cold, hot, day, night) and their date | the 4 values you confirmed on the page |
+| Months already invoiced | the «Счета» tab (the «bill months covered» column) |
+| Recalculation switches, adjustment | the preview (both optional) |
+
+### Step 1. Pick the bills
+
+- **Tariff bill** = the newest stored EPD by month, even if it was invoiced before. All five tariffs come from it. If any of ХВС, ГВС (носитель), водоотведение, электричество день or ночь has no tariff there, the calculation stops with an error.
+- **Pending bills** = stored EPDs with `month ≥ FIRST_BILLABLE_MONTH` (`2026-11`) whose month isn't in any earlier invoice. Older bills are reference only. Several pending bills (a skipped month) are all billed in this one invoice, oldest first.
+- If there are no readings and no pending bills, there is nothing to invoice: error.
+
+### Step 2. Metered lines (need new readings)
+
+1. Consumption per meter is the new reading minus the previous one: `cold`, `hot` (rounded to 3 decimals), `day`, `night` (2 decimals).
+2. Sewage has no meter of its own: `sewage = cold + hot` (3 decimals).
+3. Each line is `amount = round2(consumption × tariff)`, with the tariff from step 1.
+
+| Line | Consumption | Tariff (from the tariff bill) |
+|---|---|---|
+| ХВС | cold | ХВС |
+| ГВС (носитель) | hot | ГВС (носитель) |
+| Водоотведение | cold + hot | Водоотведение |
+| Электричество день | T1 | Электричество день |
+| Электричество ночь | T2 | Электричество ночь |
+
+The invoice period is «previous reading date → new reading date». If the accounting months differ by more than one, the invoice carries the warning «Показания за N мес.».
+
+### Step 3. Lines taken from the bill (every pending bill)
+
+- **Отопление (heating)** and **ГВС (энергия)**: the bill's «Начислено по тарифу» amount, if it is above zero. Billed as is, with no reading involved.
+
+### Step 4. Recalculations (перерасчёты)
+
+For each pending bill, each service line with a non-zero «Перерасчёты» becomes a switchable line. Its default:
+
+| Category of the service | Default |
+|---|---|
+| `tenant-bill` (heating, ГВС-энергия) and `odn` (any «…ОДН» line) | **included** |
+| `tenant-meter`, `owner` (капремонт, содержание, ТКО, ВДГО), `other` | off |
+| `insurance` | never shown |
+
+In the preview each line can be switched on or off. The choice is keyed `<month>|<service>`. An included recalculation can be negative (a credit to the tenant). Only the amount in the «Перерасчёты» column is used; the ОДН «Начислено» amounts themselves are never billed.
+
+### Step 5. Adjustment and total
+
+- **Adjustment** (optional): a description and an amount typed by the owner, rounded to kopecks. Negative means in the tenant's favour.
+- **Total** = metered lines + bill lines (step 3) + included recalculations + adjustment, rounded to kopecks.
+
+All rounding is half away from zero, tolerant of binary noise (`Util.js: roundTo`). Because each line is already in kopecks, the total equals the sum of the printed lines.
+
+### What the tenant is never charged
+
+The overdue-verification penalty (повышающий коэффициент), капремонт, содержание, ТКО, ВДГО, insurance, late fees (пени) and the ОДН «Начислено» amounts. They stay in the «ЕПД» tab and in the owner's report as the owner's cost. There are no retroactive corrections: the app never rewrites an earlier invoice.
+
+### Checks before saving
+
+Errors block saving; warnings only highlight a value.
+
+| Check | Level |
+|---|---|
+| any of the 4 values or the date missing | error |
+| reading date not later than the previous one | error |
+| a meter value lower than the previous | error |
+| duplicate invoice ID | error |
+| consumption above `2 × typical monthly use × months` (typical = median of per-month consumption over the history) | warning |
+| Gemini marks a value as doubtful | warning |
+
+The EPD itself is self-checked at parse time: the sums of «Начислено» and «Перерасчёты» must match the bill's totals, all five tariffs must be present, and for metered services `volume × tariff` should match «Начислено» (a warning if not).
+
+### Worked example (made-up numbers)
+
+Previous readings: cold 150,000, hot 80,000, T1 1 000,00, T2 500,00. New: 154,120 / 82,500 / 1 120,50 / 540,25.
+One pending bill: heating 1 500,00, ГВС-энергия 450,00, an ОДН recalculation +12,34, a «содержание» recalculation −50,00 (owner category, off). The owner adds an adjustment of −100,00.
+
+| Line | Consumption | Tariff | Amount, ₽ |
+|---|---|---|---|
+| ХВС | 4,120 м³ | 50,00 | 206,00 |
+| ГВС (носитель) | 2,500 м³ | 240,00 | 600,00 |
+| Водоотведение | 6,620 м³ | 40,00 | 264,80 |
+| Электричество день | 120,50 кВт·ч | 8,10 | 976,05 |
+| Электричество ночь | 40,25 кВт·ч | 4,20 | 169,05 |
+| Отопление | | | 1 500,00 |
+| ГВС (энергия) | | | 450,00 |
+| Перерасчёт, ОДН (on) | | | 12,34 |
+| Перерасчёт, содержание (off) | | | not charged |
+| Корректировка | | | −100,00 |
+| **Total** | | | **4 078,24** |
+
+### How the invoice reaches the owner's report
+
+After saving, `Attribution.js` spreads the invoice over calendar months for «Отчёт». It never changes the invoice.
+
+- Metered lines cover the months `(previous month, new month]`. A one-month interval puts everything in that month. A longer one is split evenly: every month but the last gets `round(total / n)`, and the last takes the remainder, so the kopecks add up exactly.
+- Bill lines and recalculations go to the month of their EPD.
+- The adjustment goes to the readings month.
+- Each row is stored in «Начисления» (invoice, month, article). «Отчёт» then compares, per month and article, what the EPD billed with what the tenant paid. The difference is the owner's share.
 
 ---
 
@@ -202,7 +332,7 @@ Turn on **Google Apps Script API** at <https://script.google.com/home/usersettin
 The sheet, the script project and the web app already exist. You only need the code, the `.env` and access.
 
 1. Clone the repo: `git clone <repo-url> rks`.
-2. Put back the files that aren't in git. Copy them from the old computer or a backup:
+2. Put back the files that aren't in git. Copy them from the old computer or a backup. The bills and photos are also in the Drive folder `RKS/Архив/`:
    - **`rks\.env`** (required). It holds every ID: sheet, script, web app deployment, meter serials and the Gemini key. If it's lost, rebuild it from `.env.example`. The values are in the sheet's URL, in the Apps Script editor (Project settings → Script ID) and in the output of `clasp list-deployments`.
    - **`rks\inbox\bills\YYYY-MM-01\*.pdf`**, one EPD PDF per month, 2025-11 to 2026-11. Most tests need these.
    - **`rks\inbox\readings\YYYY-MM-DD\*.jpg`**, which only `npm run eval` uses.
@@ -213,7 +343,7 @@ The sheet, the script project and the web app already exist. You only need the c
    npm run env                 # .env → gas/Env.js + .clasp.json
    clasp login                 # browser sign-in with the sheet owner's account
    clasp list-deployments      # should list WEBAPP_DEPLOYMENT_ID — proves login and access work
-   npm test                    # all 104 tests should pass
+   npm test                    # all 110 tests should pass
    ```
 
 ### B. Brand-new deployment (new sheet or new Google account)
@@ -254,6 +384,7 @@ The sheet, the script project and the web app already exist. You only need the c
 
    The app as it stands can't start from an empty history.
 8. **Privacy.** In the sheet's *Share* settings, turn off "Anyone with the link". Otherwise a tenant who has the link can see the owner's report.
+9. **Drive.** Run «RKS → Собрать всё в папке RKS». It moves the sheet into the Drive folder `RKS` and creates `Счета/` and `Архив/` there. See [Google Drive: everything in one folder](#google-drive-everything-in-one-folder).
 
 ---
 
@@ -315,6 +446,7 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 | Открыть приложение | link to the web app |
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
+| Собрать всё в папке RKS | create the Drive folder tree and move the sheet into `RKS` (safe to repeat) |
 | Импорт истории | one-time history import (refuses if the tabs already have data) |
 | Пробный PDF | diagnostic: writes a sample invoice PDF into the Drive folder `RKS` |
 
@@ -386,7 +518,7 @@ The tests never see the real IDs. They get placeholder values (`TEST_ENV`), so t
 The suites that parse real bills (`api`, `attribution`, `billParser`, `history`, `invoice`, `invoiceView`, `rows`) read `../inbox/bills/<YYYY-MM-01>/*.pdf`. That folder is private and not in git, so those suites fail with `ENOENT` without it. The rest run on a fresh clone:
 
 ```powershell
-node --test test/env.test.mjs test/util.test.mjs test/classify.test.mjs test/readings.test.mjs test/meterAi.test.mjs test/client.test.mjs test/repoSpecs.test.mjs test/reportLayout.test.mjs
+node --test test/readmeExample.test.mjs test/store.test.mjs test/env.test.mjs test/util.test.mjs test/classify.test.mjs test/readings.test.mjs test/meterAi.test.mjs test/client.test.mjs test/repoSpecs.test.mjs test/reportLayout.test.mjs
 ```
 
 ---
