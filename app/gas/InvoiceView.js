@@ -44,17 +44,25 @@ function invoiceView(invoice, prev, footer) {
     if (!r.included) return;
     billRows.push({ label: 'Перерасчёт: ' + r.service + (r.reason ? ' (' + r.reason + ')' : ''), amountText: formatMoney(r.amount) });
   });
-  var months = invoice.billMonths.map(monthNameRu);
+  (invoice.extraLines || []).forEach(function (x) {
+    billRows.push({ label: x.label, amountText: formatMoney(x.amount) });
+  });
+  var monthKeys = invoice.billMonths.length ? invoice.billMonths : [];
+  if (!monthKeys.length) {
+    invoice.billLines.concat(invoice.recalcLines).forEach(function (l) { if (monthKeys.indexOf(l.month) < 0) monthKeys.push(l.month); });
+  }
+  var months = monthKeys.map(monthNameRu);
   var billTitle = !billRows.length ? '' : (months.length > 1 ? 'По квитанциям ЕПД за ' : 'По квитанции ЕПД за ') + months.join(', ');
 
   var notes = [];
   if (meterRows.length) {
-    notes.push('Тарифы — по ЕПД за ' + monthNameRu(invoice.tariffMonth) + '.');
+    if (invoice.tariffMonth) notes.push('Тарифы — по ЕПД за ' + monthNameRu(invoice.tariffMonth) + '.');
     notes.push('Водоотведение = ХВС + ГВС.');
   }
 
   return {
     title: 'Счёт за коммунальные услуги',
+    monthText: 'за ' + monthNameRu(invoiceMonth(invoice)),
     subtitle: invoice.period
       ? 'Показания с ' + formatDateRu(invoice.period.from) + ' по ' + formatDateRu(invoice.period.to)
       : 'По ЕПД за ' + months.join(', '),
@@ -88,7 +96,7 @@ function invoiceHtml(view) {
     'th{background:#f2f2f2;font-weight:bold}td.l,th.l{text-align:left}.muted{color:#666}',
     '.total{font-size:18px;font-weight:bold;margin:16px 0 4px}.notes{color:#555;margin-top:10px}',
     '</style></head><body>');
-  h.push('<h1>' + e(view.title) + '</h1>', '<p class="sub">' + e(view.subtitle) + '</p>', '<p class="sub">' + e(view.dateText) + '</p>');
+  h.push('<h1>' + e(view.title) + ' ' + e(view.monthText) + '</h1>', '<p class="sub">' + e(view.subtitle) + '</p>', '<p class="sub">' + e(view.dateText) + '</p>');
   if (view.meterRows.length) {
     h.push('<h2>По счётчикам</h2><table><tr><th class="l">Услуга</th><th>Было</th><th>Стало</th><th>Расход</th>',
       '<th>Тариф, ₽</th><th>Сумма, ₽</th><th>Прошлый период</th></tr>');
@@ -115,4 +123,67 @@ function invoiceHtml(view) {
   if (view.footer) h.push('<p>' + e(view.footer).replace(/\n/g, '<br>') + '</p>');
   h.push('</body></html>');
   return h.join('');
+}
+
+var HISTORY_METER_LINES = [
+  { key: 'cold', article: 'ХВС', unit: 'м³' },
+  { key: 'hot', article: 'ГВС (носитель)', unit: 'м³' },
+  { key: 'sewage', article: 'Водоотведение', unit: 'м³' },
+  { key: 'day', article: 'Электричество день', unit: 'кВт·ч' },
+  { key: 'night', article: 'Электричество ночь', unit: 'кВт·ч' },
+];
+
+/** Rebuilds an invoice model from a «Счета» row summary and its «Начисления» rows (for past PDFs). */
+function invoiceFromRecords(s, charges) {
+  var meterLines = [];
+  if (s.meter && s.meter.cold) {
+    HISTORY_METER_LINES.forEach(function (m) {
+      var v = s.meter[m.key] || {};
+      meterLines.push({ key: m.key, article: m.article, unit: m.unit,
+        prev: v.prev === undefined ? null : v.prev, curr: v.curr === undefined ? null : v.curr,
+        consumption: v.consumption, tariff: v.tariff, amount: v.amount });
+    });
+  }
+  var of = function (article) { return charges.filter(function (c) { return c.article === article; }); };
+  var billLines = charges.filter(function (c) { return c.article === 'Отопление' || c.article === 'ГВС (энергия)'; })
+    .map(function (c) { return { month: c.month, article: c.article, amount: c.amount }; });
+  var recalcLines = of('Перерасчёты').map(function (c) {
+    return { key: c.month + '|' + (c.note || ''), month: c.month, service: c.note || 'перерасчёт', reason: '', amount: c.amount, included: true };
+  });
+  var extraLines = of('Штраф за поверку').map(function (c) {
+    return { label: 'Повышающий коэффициент (просроченная поверка)', amount: c.amount };
+  });
+  var adjNote = of('Корректировка').map(function (c) { return c.note; }).filter(String)[0];
+  return {
+    id: s.id, date: s.date || s.to,
+    period: s.from ? { from: s.from, to: s.to, fromMonth: monthOf(s.from), toMonth: monthOf(s.to) } : null,
+    readingsMonth: s.to ? monthOf(s.to) : null,
+    tariffMonth: s.billMonths.length ? s.billMonths[s.billMonths.length - 1] : null,
+    meterLines: meterLines, billLines: billLines, recalcLines: recalcLines, extraLines: extraLines,
+    adjustment: s.adjustment ? { description: adjNote || 'Корректировка', amount: round2(s.adjustment) } : null,
+    billMonths: s.billMonths.slice(), total: round2(s.total), warnings: [],
+  };
+}
+
+function summaryKey_(s) {
+  return (s.to || s.date || '') + '|' + s.id;
+}
+
+/** «Счета» summaries -> list for the page, newest first. */
+function pastInvoices(summaries) {
+  return summaries.slice().sort(function (a, b) { return summaryKey_(a) < summaryKey_(b) ? 1 : -1; }).map(function (s) {
+    var month = s.to ? monthOf(s.to) : (s.billMonths.length ? s.billMonths[s.billMonths.length - 1] : monthOf(s.date));
+    return {
+      id: s.id, month: month, title: 'за ' + monthNameRu(month),
+      period: s.from ? formatDateRu(s.from) + '–' + formatDateRu(s.to) : 'по ЕПД',
+      totalText: formatMoney(s.total) + ' ₽', pdf: s.pdf || '',
+    };
+  });
+}
+
+/** The invoice just before `id` in time, or null. */
+function previousSummary(summaries, id) {
+  var sorted = summaries.slice().sort(function (a, b) { return summaryKey_(a) < summaryKey_(b) ? -1 : 1; });
+  for (var i = 0; i < sorted.length; i++) if (sorted[i].id === id) return i > 0 ? sorted[i - 1] : null;
+  return null;
 }

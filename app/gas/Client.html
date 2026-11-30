@@ -53,24 +53,54 @@ async function pdfItems(file) {
     .map(i => ({ str: i.str, x: r1(i.transform[4]), y: r1(vp.height - i.transform[5]), w: r1(i.width) }));
 }
 
+const RU_MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const monthName = iso => iso ? `${RU_MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '';
+const DEC = { cold: 3, hot: 3, day: 2, night: 2 };
+
 function renderState() {
   const s = app.state;
   const parts = [];
-  if (s.lastReadings) {
-    const r = s.lastReadings;
-    parts.push(`Последние выставленные показания ${r.date.split('-').reverse().join('.')}: ХВС ${fmt(r.cold, 3)}, ГВС ${fmt(r.hot, 3)}, T1 ${fmt(r.day)}, T2 ${fmt(r.night)}.`);
-  }
-  parts.push(s.pendingMonths.length ? `Невыставленные ЕПД: ${s.pendingMonths.join(', ')}.` : 'Невыставленных ЕПД нет.');
+  parts.push(s.pendingMonths.length ? `Невыставленные ЕПД: ${s.pendingMonths.map(monthName).join(', ')} — войдут в следующий счёт.` : 'Невыставленных ЕПД нет.');
   if (!s.settings.hasKey) parts.push('Нет ключа Gemini — откройте «Настройки» внизу.');
   $('state').textContent = parts.join(' ');
   $('s-model').value = s.settings.model || '';
   $('s-footer').value = s.settings.footer || '';
   $('s-keyState').textContent = s.settings.hasKey ? 'Ключ сохранён.' : 'Ключ не задан.';
+  renderPrevReadings();
+  renderMonthHint();
+}
+
+/** Under each field: the last submitted value and the consumption against it. */
+function renderPrevReadings() {
+  const r = app.state && app.state.lastReadings;
+  for (const k of ['cold', 'hot', 'day', 'night']) {
+    const box = $('p-' + k);
+    if (!r) { box.textContent = ''; continue; }
+    const date = r.date.split('-').reverse().join('.');
+    const cur = parseNum($('r-' + k).value);
+    const base = document.createElement('span');
+    base.textContent = `Переданные ${date}: ${fmt(r[k], DEC[k])}`;
+    const parts = [base];
+    if (cur !== null && !Number.isNaN(cur)) {
+      const used = cur - r[k];
+      const u = document.createElement('span');
+      u.textContent = used < 0 ? ` · меньше переданных на ${fmt(-used, DEC[k])}!` : ` · расход ${fmt(used, DEC[k])}`;
+      if (used < 0) u.className = 'err';
+      parts.push(u);
+    }
+    box.replaceChildren(...parts);
+  }
+}
+
+function renderMonthHint() {
+  const d = $('readDate').value;
+  $('monthHint').textContent = d ? `Счёт по этим показаниям — за ${monthName(d)}.` : '';
 }
 
 function invalidate() {
   app.lastPreviewOk = false;
   $('save').disabled = true;
+  $('invMonth').textContent = '';
 }
 
 $('billFile').addEventListener('change', async e => {
@@ -127,6 +157,7 @@ $('photos').addEventListener('change', async e => {
     for (const k of ['cold', 'hot', 'day', 'night']) {
       if (res.readings[k] !== null) $('r-' + k).value = fmt(res.readings[k], k === 'cold' || k === 'hot' ? 3 : 2).replace(/\s/g, '');
     }
+    renderPrevReadings();
     res.byImage.forEach(b => { const cap = $('cap-' + b.imageIndex); if (cap) cap.textContent = `Фото ${b.imageIndex + 1}: ${METER_LABEL[b.meter] || 'не распознан'} ${b.value ?? ''}`; });
     const msgs = [...res.issues.map(t => [t, 'warn']), ...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])];
     setList($('readMsgs'), msgs.length ? msgs : [['Сверьте цифры с фото и нажмите «Рассчитать».', 'ok']]);
@@ -136,6 +167,8 @@ $('photos').addEventListener('change', async e => {
 });
 
 ['readDate', 'r-cold', 'r-hot', 'r-day', 'r-night', 'adjDesc', 'adjAmount'].forEach(id => $(id).addEventListener('input', invalidate));
+['r-cold', 'r-hot', 'r-day', 'r-night'].forEach(id => $(id).addEventListener('input', renderPrevReadings));
+$('readDate').addEventListener('input', renderMonthHint);
 
 function readingsFromForm() {
   const vals = {};
@@ -185,6 +218,7 @@ async function preview() {
     const res = await call('apiPreviewInvoice', p.data);
     setList($('invMsgs'), [...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])]);
     if (res.invoice) {
+      $('invMonth').textContent = 'Счёт ' + res.monthText;
       renderRecalcs(res.invoice);
       $('preview').hidden = false;
       $('preview').srcdoc = res.html;
@@ -218,7 +252,7 @@ $('save').addEventListener('click', async () => {
     done.append(link);
     $('saved').replaceChildren(done);
     setList($('invMsgs'), res.warnings.map(t => [t, 'warn']));
-    app.state = await call('apiGetState'); renderState();
+    app.state = await call('apiGetState'); renderState(); loadPast();
   } catch (err) {
     setList($('invMsgs'), [['Ошибка сохранения: ' + (err.message || err), 'err']]);
     $('calc').disabled = false;
@@ -235,7 +269,51 @@ $('s-save').addEventListener('click', async () => {
   } catch (err) { $('s-msg').textContent = 'Ошибка: ' + (err.message || err); }
 });
 
+function downloadBase64Pdf(base64, name) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+}
+
+async function loadPast() {
+  try {
+    const list = await call('apiListInvoices');
+    if (!list.length) { $('past').textContent = 'Счетов пока нет.'; return; }
+    const table = document.createElement('table'); table.className = 'past';
+    list.forEach(item => {
+      const tr = table.insertRow();
+      const what = tr.insertCell();
+      const t = document.createElement('div'); t.textContent = 'Счёт ' + item.title; t.style.fontWeight = '600';
+      const per = document.createElement('div'); per.className = 'muted'; per.textContent = item.period;
+      what.append(t, per);
+      const sum = tr.insertCell(); sum.className = 'r'; sum.textContent = item.totalText;
+      const act = tr.insertCell(); act.className = 'r';
+      const btn = document.createElement('button'); btn.className = 'secondary'; btn.textContent = 'PDF';
+      const msg = document.createElement('div');
+      what.append(msg);
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = '…'; msg.textContent = '';
+        try {
+          const res = await call('apiInvoicePdf', item.id);
+          if (res.errors && res.errors.length) { msg.className = 'err'; msg.textContent = res.errors.join('; '); }
+          else downloadBase64Pdf(res.pdfBase64, res.pdfName);
+        } catch (err) { msg.className = 'err'; msg.textContent = 'Ошибка: ' + (err.message || err); }
+        btn.disabled = false; btn.textContent = 'PDF';
+      });
+      act.append(btn);
+      if (item.pdf && /^https:\/\//.test(item.pdf)) {
+        const a = document.createElement('a'); a.href = item.pdf; a.target = '_blank'; a.textContent = ' Диск';
+        act.append(a);
+      }
+    });
+    $('past').className = ''; $('past').replaceChildren(table);
+  } catch (err) {
+    $('past').className = 'err'; $('past').textContent = 'Не удалось загрузить список: ' + (err.message || err);
+  }
+}
+
 $('readDate').value = todayIso();
-call('apiGetState').then(s => { app.state = s; renderState(); })
+call('apiGetState').then(s => { app.state = s; renderState(); loadPast(); })
   .catch(err => { $('state').className = 'err'; $('state').textContent = 'Не удалось загрузить состояние: ' + (err.message || err); });
 </script>

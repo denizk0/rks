@@ -127,6 +127,7 @@ function apiPreviewInvoice(payload) {
     var p = prepareInvoice_(st, payload);
     if (!p.invoice) return p;
     p.html = invoiceHtml(invoiceView(p.invoice, st.lastInvoice, getSetting('INVOICE_FOOTER') || ''));
+    p.monthText = 'за ' + monthNameRu(invoiceMonth(p.invoice));
     return p;
   } catch (e) {
     return { errors: [e.message], warnings: [] };
@@ -159,4 +160,24 @@ function apiSaveInvoice(payload) {
 function apiSaveSettings(s) {
   setSettings(s || {});
   return { hasKey: hasApiKey(), model: getSetting('MODEL_NAME') || DEFAULT_MODEL, footer: getSetting('INVOICE_FOOTER') || '' };
+}
+
+function apiListInvoices() {
+  return pastInvoices(loadState(openBook()).invoices);
+}
+
+/** PDF of any saved or historical invoice, rebuilt from «Счета» and «Начисления». */
+function apiInvoicePdf(id) {
+  try {
+    var ss = openBook();
+    var st = loadState(ss);
+    var s = st.invoices.filter(function (i) { return i.id === id; })[0];
+    if (!s) return { errors: ['Счёт ' + id + ' не найден'] };
+    var charges = readRows_(ss, 'charges').filter(function (r) { return r[0] === id; }).map(rowToCharge);
+    var view = invoiceView(invoiceFromRecords(s, charges), previousSummary(st.invoices, id), getSetting('INVOICE_FOOTER') || '');
+    var pdf = renderInvoicePdf(view, id);
+    return { pdfBase64: Utilities.base64Encode(pdf.getBytes()), pdfName: pdf.getName(), errors: [] };
+  } catch (e) {
+    return { errors: [e.message] };
+  }
 }

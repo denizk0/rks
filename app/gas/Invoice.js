@@ -102,3 +102,10 @@ function computeInvoice(state, input) {
   inv.total = round2(total);
   return inv;
 }
+
+/** Month the invoice is for: the closing readings' month, else the last EPD month. */
+function invoiceMonth(invoice) {
+  if (invoice.readingsMonth) return invoice.readingsMonth;
+  if (invoice.billMonths && invoice.billMonths.length) return invoice.billMonths[invoice.billMonths.length - 1];
+  return monthOf(invoice.date);
+}

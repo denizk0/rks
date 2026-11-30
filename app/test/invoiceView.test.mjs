@@ -67,3 +67,60 @@ test('invoiceHtml escapes text and contains the total', () => {
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;'));
   assert.ok(!html.includes('<b>x</b>'));
 });
+
+test('invoiceMonth: month of the closing readings, else the last EPD month', () => {
+  const withReadings = g.computeInvoice(state, { date: '2026-12-21', readings: dec, recalcOverrides: {}, adjustment: null });
+  const billOnly = g.computeInvoice(state, { date: '2026-12-21', readings: null, recalcOverrides: {}, adjustment: null });
+  assert.equal(g.invoiceMonth(withReadings), '2026-12');
+  assert.equal(g.invoiceMonth(billOnly), '2026-11');
+});
+
+test('the view states the invoice month explicitly', () => {
+  const inv = g.computeInvoice(state, { date: '2026-12-21', readings: dec, recalcOverrides: {}, adjustment: null });
+  assert.equal(g.invoiceView(inv, prev, '').monthText, 'за декабрь 2026');
+  const billOnly = g.computeInvoice(state, { date: '2026-12-21', readings: null, recalcOverrides: {}, adjustment: null });
+  assert.equal(g.invoiceView(billOnly, prev, '').monthText, 'за ноябрь 2026');
+  assert.ok(g.invoiceHtml(g.invoiceView(inv, prev, '')).includes('за декабрь 2026'));
+});
+
+const summaryOf = id => g.rowToInvoiceSummary(history.invoices.find(r => r[0] === id));
+const chargesOf = id => history.charges.filter(r => r[0] === id).map(g.rowToCharge);
+
+test('a historical invoice is rebuilt from sheet rows with its original total', () => {
+  const inv = g.invoiceFromRecords(summaryOf('2026-03-21'), chargesOf('2026-03-21'));
+  assert.equal(inv.total, 5353.94);
+  assert.deepEqual(plain(inv.billLines), [
+    { month: '2026-02', article: 'Отопление', amount: 1118.55 },
+    { month: '2026-02', article: 'ГВС (энергия)', amount: 444.8 },
+  ]);
+  assert.deepEqual(plain(inv.recalcLines.map(r => [r.month, r.amount, r.included])), [['2026-02', 524.58, true]]);
+  assert.deepEqual(plain(inv.extraLines), [{ label: 'Повышающий коэффициент (просроченная поверка)', amount: 480.72 }]);
+  assert.deepEqual(plain(inv.adjustment), { description: 'Корректировка', amount: 395.71 });
+  const v = g.invoiceView(inv, summaryOf('2026-02-21'), '');
+  assert.equal(v.totalText, '5 353,94 ₽');
+  assert.equal(v.monthText, 'за март 2026');
+  assert.equal(v.meterRows.length, 5);
+  assert.ok(v.billRows.some(r => r.label === 'Повышающий коэффициент (просроченная поверка)' && r.amountText === '480,72'));
+});
+
+test('a summer quarterly invoice lists hot-water energy and recalculations per month', () => {
+  const inv = g.invoiceFromRecords(summaryOf('2026-08-19'), chargesOf('2026-08-19'));
+  assert.deepEqual(plain(inv.billLines.map(l => l.month)), ['2026-06', '2026-07', '2026-08']);
+  assert.deepEqual(plain(inv.recalcLines.map(l => l.month)), ['2026-05', '2026-06', '2026-07', '2026-08']);
+  assert.equal(inv.total, 10678.46);
+  assert.equal(g.invoiceView(inv, null, '').totalText, '10 678,46 ₽');
+});
+
+const allSummaries = history.invoices.map(g.rowToInvoiceSummary);
+
+test('past invoices are listed newest first with month, period and total', () => {
+  const list = g.pastInvoices(allSummaries);
+  assert.equal(list.length, 12);
+  assert.deepEqual(plain(list[0]), { id: '2026-11-20', month: '2026-11', title: 'за ноябрь 2026', period: '19.08.2026–20.11.2026', totalText: '10 650,04 ₽', pdf: '' });
+  assert.equal(list[11].id, '2025-06-15');
+});
+
+test('previousSummary finds the invoice just before', () => {
+  assert.equal(g.previousSummary(allSummaries, '2026-03-21').id, '2026-02-21');
+  assert.equal(g.previousSummary(allSummaries, '2025-06-15'), null);
+});

@@ -21,14 +21,15 @@
     <h2>2. Показания</h2>
     <label for="readDate">Дата показаний</label>
     <input type="date" id="readDate">
+    <div id="monthHint" class="muted"></div>
     <label for="photos">Фото счётчиков (4 шт.: ХВС, ГВС, T1, T2)</label>
     <input type="file" id="photos" accept="image/*" multiple>
     <div id="photoGrid" class="photos"></div>
     <div class="grid4">
-      <div><label for="r-cold">ХВС, м³</label><input type="text" inputmode="decimal" id="r-cold"></div>
-      <div><label for="r-hot">ГВС, м³</label><input type="text" inputmode="decimal" id="r-hot"></div>
-      <div><label for="r-day">Эл. день T1, кВт·ч</label><input type="text" inputmode="decimal" id="r-day"></div>
-      <div><label for="r-night">Эл. ночь T2, кВт·ч</label><input type="text" inputmode="decimal" id="r-night"></div>
+      <div><label for="r-cold">ХВС, м³</label><input type="text" inputmode="decimal" id="r-cold"><div class="prev" id="p-cold"></div></div>
+      <div><label for="r-hot">ГВС, м³</label><input type="text" inputmode="decimal" id="r-hot"><div class="prev" id="p-hot"></div></div>
+      <div><label for="r-day">Эл. день T1, кВт·ч</label><input type="text" inputmode="decimal" id="r-day"><div class="prev" id="p-day"></div></div>
+      <div><label for="r-night">Эл. ночь T2, кВт·ч</label><input type="text" inputmode="decimal" id="r-night"><div class="prev" id="p-night"></div></div>
     </div>
     <ul id="readMsgs" class="msgs"></ul>
   </section>
@@ -42,10 +43,16 @@
       <input type="text" id="adjDesc" placeholder="Например: перенос с прошлого месяца">
       <input type="text" inputmode="decimal" id="adjAmount" placeholder="Сумма, ₽ (минус — в пользу арендатора)">
     </div>
+    <p id="invMonth" class="total"></p>
     <ul id="invMsgs" class="msgs"></ul>
     <iframe id="preview" title="Предпросмотр счёта" hidden></iframe>
     <div class="row" style="margin-top:12px"><button id="save" disabled>Сохранить и скачать PDF</button></div>
     <div id="saved"></div>
+  </section>
+
+  <section>
+    <h2>Прошлые счета</h2>
+    <div id="past" class="muted">Загрузка…</div>
   </section>
 
   <details id="settings">
