@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadGas, BILLS_DIR } from '../test/gas-context.mjs';
+import { loadGas, BILLS_DIR, listPdfs } from '../test/gas-context.mjs';
 import { pdfToItems } from './pdf-items.mjs';
 
 const APP = path.resolve(import.meta.dirname, '..');
@@ -15,8 +15,8 @@ export async function buildHistory({ sourcePath, billsDir }) {
   const readings = [...src.readings].sort((a, b) => (a.date < b.date ? -1 : 1));
 
   const bills = [];
-  for (const f of fs.readdirSync(billsDir).filter(f => f.toLowerCase().endsWith('.pdf'))) {
-    bills.push({ file: f, bill: g.parseBill(await pdfToItems(path.join(billsDir, f))) });
+  for (const full of listPdfs(billsDir)) {
+    bills.push({ file: path.relative(billsDir, full).split(path.sep).join('/'), bill: g.parseBill(await pdfToItems(full)) });
   }
   bills.sort((a, b) => (a.bill.month < b.bill.month ? -1 : 1));
 

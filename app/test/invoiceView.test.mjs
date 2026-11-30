@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { loadGas, BILLS_DIR, plain } from './gas-context.mjs';
+import { BILLS_DIR, billPath, loadGas, plain } from './gas-context.mjs';
 import { pdfToItems } from '../tools/pdf-items.mjs';
 import { buildHistory } from '../tools/build-history.mjs';
 
 const g = loadGas();
-const nov = g.parseBill(await pdfToItems(path.join(BILLS_DIR, 'ЕПД Мск_long.pdf')));
+const nov = g.parseBill(await pdfToItems(billPath('2026-11')));
 const history = await buildHistory({ sourcePath: path.resolve(import.meta.dirname, '../data/history-source.json'), billsDir: BILLS_DIR });
 const prev = g.rowToInvoiceSummary(history.invoices.find(r => r[0] === '2026-11-20'));
 const last = { date: '2026-11-20', month: '2026-11', cold: 289.303, hot: 95.028, day: 4983.49, night: 1923.67 };

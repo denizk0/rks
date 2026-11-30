@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { loadGas, BILLS_DIR, plain } from './gas-context.mjs';
+import { BILLS_DIR, billPath, loadGas, plain } from './gas-context.mjs';
 import { pdfToItems } from '../tools/pdf-items.mjs';
 
 const g = loadGas();
-const nov = g.parseBill(await pdfToItems(path.join(BILLS_DIR, 'ЕПД Мск_long.pdf')));
+const nov = g.parseBill(await pdfToItems(billPath('2026-11')));
 const last = { date: '2026-11-20', month: '2026-11', cold: 289.303, hot: 95.028, day: 4983.49, night: 1923.67 };
 const dec = { date: '2026-12-20', month: '2026-12', cold: 298.5, hot: 99.5, day: 5100.0, night: 1980.0 };
 const input = { date: '2026-12-21', readings: dec, recalcOverrides: {}, adjustment: null };

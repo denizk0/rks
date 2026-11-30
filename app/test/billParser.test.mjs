@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadGas, BILLS_DIR, plain } from './gas-context.mjs';
+import { BILLS_DIR, billPath, loadGas, plain } from './gas-context.mjs';
 import { pdfToItems } from '../tools/pdf-items.mjs';
 
 const g = loadGas();
@@ -13,7 +13,7 @@ const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 0.005, `${msg}: ${a} != 
 
 for (const e of expected) {
   test(`parseBill ${e.month} (${e.file})`, async () => {
-    const bill = g.parseBill(await pdfToItems(path.join(BILLS_DIR, e.file)));
+    const bill = g.parseBill(await pdfToItems(billPath(e.month)));
     assert.equal(bill.month, e.month);
     ARTICLES.forEach((a, i) => near(lineOf(bill, a).tariff, e.t[i], `tariff ${a}`));
     near(lineOf(bill, 'Отопление')?.charged ?? 0, e.heating, 'heating');
@@ -33,16 +33,15 @@ for (const e of expected) {
 test('the only warning across all 13 bills is the December 2025 cold-water volume printed by the EPD itself', async () => {
   const warnings = [];
   for (const e of expected) {
-    const bill = g.parseBill(await pdfToItems(path.join(BILLS_DIR, e.file)));
+    const bill = g.parseBill(await pdfToItems(billPath(e.month)));
     bill.checks.filter(c => !c.ok).forEach(c => warnings.push(`${e.month} ${c.code} ${c.level}`));
   }
   assert.deepEqual(warnings, ['2025-12 vol-x-tariff warning']);
 });
 
-const NOV = 'ЕПД Мск_long.pdf';
 
 test('unknown service goes to other with a failed unknown-service check', async () => {
-  const items = (await pdfToItems(path.join(BILLS_DIR, NOV)))
+  const items = (await pdfToItems(billPath('2026-11')))
     .map(i => (i.str === 'ТО ГАЗОВОГО ОБОРУДОВАНИЯ' ? { ...i, str: 'ДОМОФОН' } : i));
   const bill = g.parseBill(items);
   const line = bill.lines.find(l => l.service === 'ДОМОФОН');
@@ -53,13 +52,13 @@ test('unknown service goes to other with a failed unknown-service check', async 
 });
 
 test('a data row with an extra number throws bad-row', async () => {
-  const items = await pdfToItems(path.join(BILLS_DIR, NOV));
+  const items = await pdfToItems(billPath('2026-11'));
   const heat = items.find(i => i.str === 'ОТОПЛЕНИЕ');
   items.push({ str: '1,00', x: 420, y: heat.y, w: 10 });
   assert.throws(() => g.parseBill(items), e => e.code === 'bad-row');
 });
 
 test('missing title throws no-month', async () => {
-  const items = (await pdfToItems(path.join(BILLS_DIR, NOV))).filter(i => !/УСЛУГИ ЗА/.test(i.str));
+  const items = (await pdfToItems(billPath('2026-11'))).filter(i => !/УСЛУГИ ЗА/.test(i.str));
   assert.throws(() => g.parseBill(items), e => e.code === 'no-month');
 });

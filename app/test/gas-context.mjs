@@ -18,6 +18,24 @@ export function loadGas() {
 }
 
 export const BILLS_DIR = path.resolve(import.meta.dirname, '../../inbox/bills');
+export const READINGS_DIR = path.resolve(import.meta.dirname, '../../inbox/readings');
+
+// Bills live in inbox/bills/<YYYY-MM-01>/<file>.pdf, photos in inbox/readings/<YYYY-MM-DD>/.
+export function listPdfs(dir) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...listPdfs(full));
+    else if (e.name.toLowerCase().endsWith('.pdf')) out.push(full);
+  }
+  return out.sort();
+}
+
+export function billPath(month) {
+  const files = listPdfs(path.join(BILLS_DIR, month + '-01'));
+  if (files.length !== 1) throw new Error(`expected one EPD PDF for ${month}, found ${files.length}`);
+  return files[0];
+}
 
 // Objects created inside the vm context have that realm's prototypes; strict
 // deep equality against test-realm literals needs a plain copy first.
