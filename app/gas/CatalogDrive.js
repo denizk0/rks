@@ -43,6 +43,40 @@ function listDriveEntries_(root) {
   return out;
 }
 
+/** Header, banding, category colors, dimmed archive rows, widths, filter. Purely cosmetic. */
+function styleCatalog_(sh, entries, count) {
+  var width = CATALOG_HEADERS.length;
+  var L = CATALOG_LOOK;
+  sh.getRange(1, 1, 1, width).setValues([CATALOG_HEADERS])
+    .setBackground(L.headerBg).setFontColor(L.headerText).setFontWeight('bold')
+    .setHorizontalAlignment('left').setVerticalAlignment('middle');
+  sh.setRowHeight(1, 32);
+  sh.setFrozenRows(1);
+  sh.setTabColor(L.tab);
+  sh.setHiddenGridlines(true);
+  CATALOG_WIDTHS.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  sh.getRange(1, 10).setNote('Открыть файл в Google Drive');
+  sh.getRange(1, 11).setNote('Прямая ссылка: файл сразу скачивается');
+  if (!count) return;
+  var body = sh.getRange(2, 1, count, width);
+  body.setVerticalAlignment('middle').setFontColor(L.liveText);
+  body.applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, false, false);
+  sh.getRange(2, 3, count, 2).setHorizontalAlignment('center');
+  sh.getRange(2, 8, count, 1).setHorizontalAlignment('right');
+  sh.getRange(2, 10, count, 2).setHorizontalAlignment('center');
+  var looks = entries.map(catalogLook);
+  sh.getRange(2, 2, count, 1).setBackgrounds(looks.map(function (l) { return [l.categoryBg]; }));
+  sh.getRange(2, 1, count, width).setFontColors(looks.map(function (l) {
+    var row = [];
+    for (var i = 0; i < width; i++) row.push(l.text);
+    return row;
+  }));
+  sh.getRange(2, 10, count, 2).setFontColor('#1a73e8');
+  // The file ID is only a technical column: small and grey.
+  sh.getRange(2, width, count, 1).setFontColor(L.archiveText).setFontSize(8);
+  sh.getRange(1, 1, count + 1, width).createFilter();
+}
+
 /** Rewrites the «Файлы» tab from Drive. Returns {total, live, archive} — what the tab now lists. */
 function rebuildCatalog(ss) {
   var entries = mergeCatalog(listDriveEntries_(rksRootFolder_()));
@@ -52,17 +86,18 @@ function rebuildCatalog(ss) {
     return row;
   });
   var sh = ss.getSheetByName(CATALOG_TAB) || ss.insertSheet(CATALOG_TAB);
+  var filter = sh.getFilter();
+  if (filter) filter.remove();
+  sh.getBandings().forEach(function (b) { b.remove(); });
   sh.clear();
   var width = CATALOG_HEADERS.length;
-  sh.getRange(1, 1, 1, width).setValues([CATALOG_HEADERS]).setFontWeight('bold');
-  sh.setFrozenRows(1);
   if (rows.length) {
     sh.getRange(2, 4, rows.length, 1).setNumberFormat('@');
     sh.getRange(2, 3, rows.length, 1).setNumberFormat(DATE_FMT);
     sh.getRange(2, 8, rows.length, 1).setNumberFormat('0.0');
     sh.getRange(2, 1, rows.length, width).setValues(rows);
   }
-  sh.autoResizeColumns(1, width);
+  styleCatalog_(sh, entries, rows.length);
   return {
     total: entries.length,
     live: entries.filter(function (e) { return e.source === 'live'; }).length,

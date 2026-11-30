@@ -14,12 +14,27 @@ var CATALOG_HEADERS = ['Название', 'Категория', 'Дата', 'М
 
 // Order inside one date, and the category label of each section.
 var CATALOG_SECTIONS = [
-  { section: 'Счета', category: 'Счёт арендатору (PDF)' },
-  { section: 'ЕПД', category: 'ЕПД (квитанция)' },
-  { section: 'Показания', category: 'Фото показаний' },
+  { section: 'Счета', category: '🧾 Счёт арендатору (PDF)', color: '#e6f4ea' },
+  { section: 'ЕПД', category: '📄 ЕПД (квитанция)', color: '#e8f0fe' },
+  { section: 'Показания', category: '📷 Фото показаний', color: '#fef7e0' },
 ];
 
-var CATALOG_SOURCE_LABEL = { live: 'рабочая папка', archive: 'архив' };
+var CATALOG_SOURCE_LABEL = { live: '🟢 рабочая папка', archive: '📦 архив' };
+
+// Look of the tab (applied by CatalogDrive.js).
+var CATALOG_LOOK = { headerBg: '#1f3a5f', headerText: '#ffffff', tab: '#1f3a5f', liveText: '#202124', archiveText: '#80868b',
+  otherBg: '#f1f3f4' };
+// Column widths in pixels, in CATALOG_HEADERS order.
+var CATALOG_WIDTHS = [300, 200, 95, 85, 200, 140, 130, 95, 135, 90, 90, 240];
+
+/** Cell colors of one entry: the category cell by section, the whole row dimmed when it comes from the archive. */
+function catalogLook(entry) {
+  var meta = CATALOG_SECTIONS.filter(function (s) { return s.section === entry.section; })[0];
+  return {
+    categoryBg: meta ? meta.color : CATALOG_LOOK.otherBg,
+    text: entry.source === 'archive' ? CATALOG_LOOK.archiveText : CATALOG_LOOK.liveText,
+  };
+}
 
 /** Direct-download link of a Drive file (opens the browser download for the signed-in owner). */
 function driveDownloadUrl(fileId) {

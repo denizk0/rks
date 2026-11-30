@@ -10,11 +10,11 @@ test('catalogRow: title, category, dates, path, view and download links', () => 
   const g = loadGas();
   const row = g.catalogRow(entry());
   assert.equal(row[0], 'ЕПД за ноябрь 2026');
-  assert.equal(row[1], 'ЕПД (квитанция)');
+  assert.equal(row[1], '📄 ЕПД (квитанция)');
   assert.equal(row[2], '2026-11-01');
   assert.equal(row[3], '2026-11');
   assert.equal(row[4], 'ЕПД/2026-11-01');
-  assert.equal(row[5], 'рабочая папка');
+  assert.equal(row[5], '🟢 рабочая папка');
   assert.equal(row[7], 2);
   assert.equal(row[9], '=HYPERLINK("https://drive/view/id1","Открыть")');
   assert.equal(row[10], '=HYPERLINK("https://drive.google.com/uc?export=download&id=id1","Скачать")');
@@ -28,10 +28,10 @@ test('catalogRow: photos, invoice PDF, archive path and loose files', () => {
     'Показания 20.11.2026 — ГВС (носитель)');
   const inv = g.catalogRow(entry({ section: 'Счета', folder: '2026-11-20', name: 'Счёт ЖКУ 2026-11-20.pdf' }));
   assert.equal(inv[0], 'Счёт 2026-11-20');
-  assert.equal(inv[1], 'Счёт арендатору (PDF)');
+  assert.equal(inv[1], '🧾 Счёт арендатору (PDF)');
   const arch = g.catalogRow(entry({ source: 'archive' }));
   assert.equal(arch[4], 'Архив/ЕПД/2026-11-01');
-  assert.equal(arch[5], 'архив');
+  assert.equal(arch[5], '📦 архив');
   const loose = g.catalogRow(entry({ folder: '', name: 'stray.pdf' }));
   assert.equal(loose[0], 'ЕПД — stray.pdf');
   assert.equal(loose[2], '');
@@ -101,20 +101,27 @@ function fakeTree() {
 
 function fakeSheet() {
   const sh = {
-    cleared: 0, frozen: 0, cells: {}, formats: [],
+    cleared: 0, frozen: 0, cells: {}, formats: [], backgrounds: null, fontColors: null, filters: 0,
     clear() { this.cleared++; this.cells = {}; return this; },
     setFrozenRows(n) { this.frozen = n; },
-    autoResizeColumns() {},
+    getFilter() { return null; },
+    getBandings() { return []; },
     getRange(r, c, nr, nc) {
       const self = this;
-      return {
-        setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { self.cells[(r + i) + ',' + (c + j)] = x; })); return this; },
-        setFontWeight() { return this; },
-        setNumberFormat(f) { self.formats.push([r, c, nr, nc, f]); return this; },
+      const range = {
+        setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { self.cells[(r + i) + ',' + (c + j)] = x; })); return proxy; },
+        setNumberFormat(f) { self.formats.push([r, c, nr, nc, f]); return proxy; },
+        setBackgrounds(b) { if (c === 2) self.backgrounds = b.map(x => x[0]); return proxy; },
+        setFontColors(f) { self.fontColors = f.map(x => x[0]); return proxy; },
+        createFilter() { self.filters++; return proxy; },
       };
+      // cosmetic setters (setBackground, setFontColor, applyRowBanding, setNote …) just chain
+      const proxy = new Proxy(range, { get: (t, k) => k in t ? t[k] : () => proxy });
+      return proxy;
     },
   };
-  return sh;
+  // cosmetic sheet methods (setRowHeight, setColumnWidth, setTabColor, setHiddenGridlines …) are no-ops
+  return new Proxy(sh, { get: (t, k) => k in t ? t[k] : () => undefined });
 }
 
 function setup(root) {
@@ -122,6 +129,7 @@ function setup(root) {
   g.rksRootFolder_ = () => root;
   g.Utilities = { formatDate: (d, tz, f) => '2026-11-30 10:05' };
   g.Session = { getScriptTimeZone: () => 'Europe/Moscow' };
+  g.SpreadsheetApp = { BandingTheme: { LIGHT_GREY: 'LIGHT_GREY' } };
   const sheet = fakeSheet();
   const ss = { sheet, getSheetByName: () => sheet, insertSheet: () => sheet };
   return { g, ss, sheet };
@@ -150,15 +158,19 @@ test('rebuildCatalog lists live files and falls back to the archive for what is 
   assert.equal(cell(2, 1), 'Счёт 2026-11-20');
   assert.equal(cell(3, 1), 'Показания 20.11.2026 — ХВС');
   assert.equal(cell(4, 1), 'ЕПД за ноябрь 2026');
-  assert.equal(cell(4, 6), 'рабочая папка', 'the live copy of the bill is listed, not the archive duplicate');
+  assert.equal(cell(4, 6), '🟢 рабочая папка', 'the live copy of the bill is listed, not the archive duplicate');
   assert.equal(cell(5, 1), 'ЕПД за декабрь 2025');
   assert.equal(cell(5, 5), 'Архив/ЕПД/2025-12-01');
-  assert.equal(cell(5, 6), 'архив');
+  assert.equal(cell(5, 6), '📦 архив');
   assert.equal(cell(6, 1), 'Показания 18.08.2025 — ХВС');
-  assert.equal(cell(6, 6), 'архив');
+  assert.equal(cell(6, 6), '📦 архив');
   assert.equal(cell(7, 1), undefined);
   assert.ok(cell(5, 11).startsWith('=HYPERLINK("https://drive.google.com/uc?export=download&id=file'));
   assert.equal(Object.prototype.toString.call(cell(2, 3)), '[object Date]', 'the date column holds real dates');
+  // Eye candy: category cells colored by section, archive rows dimmed, a filter over the table.
+  assert.deepEqual([...sheet.backgrounds], ['#e6f4ea', '#fef7e0', '#e8f0fe', '#e8f0fe', '#fef7e0']);
+  assert.deepEqual([...sheet.fontColors], ['#202124', '#202124', '#202124', '#80868b', '#80868b']);
+  assert.equal(sheet.filters, 1);
 });
 
 test('rebuildCatalog works with no archive folder and an empty tree', () => {
