@@ -175,8 +175,8 @@ function renderRecalcs(inv) {
 async function preview() {
   invalidate();
   const p = payload();
-  if (!p.data.bill && !p.data.readings && !app.state.pendingMonths.length) {
-    setList($('invMsgs'), [['Загрузите квитанцию и/или введите показания.', 'err']]); return;
+  if (!p.data.bill && !p.data.readings) {
+    setList($('invMsgs'), [['Загрузите квитанцию ЕПД и/или введите показания счётчиков.', 'err']]); return;
   }
   if (p.errors.length) { setList($('invMsgs'), p.errors.map(t => [t, 'err'])); return; }
   setList($('invMsgs'), [['Считаю…', 'muted']]);

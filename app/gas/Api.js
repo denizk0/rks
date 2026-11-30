@@ -12,6 +12,13 @@ function assertNewInvoiceId(invoices, id) {
   if (invoices.some(function (i) { return i.id === id; })) throw new Error('Счёт ' + id + ' уже сохранён');
 }
 
+/** An invoice needs an explicit input: an uploaded EPD and/or meter readings. */
+function assertHasInput(payload) {
+  if (!payload || (!payload.bill && !payload.readings)) {
+    throw new Error('Загрузите квитанцию ЕПД и/или введите показания счётчиков');
+  }
+}
+
 function describeInvoice_(inv) {
   var parts = [];
   if (inv.period) parts.push('показания ' + inv.period.from + ' → ' + inv.period.to + ', тарифы ЕПД ' + inv.tariffMonth);
@@ -101,6 +108,7 @@ function apiReadMeters(req) {
 }
 
 function prepareInvoice_(st, payload) {
+  assertHasInput(payload);
   var readings = normalizeReadings_(payload.readings);
   var v = { errors: [], warnings: [] };
   if (readings) v = validateReadings(st.lastReadings, readings, st.typical);

@@ -57,3 +57,9 @@ test('a second save of the same invoice ID is rejected', () => {
   assert.throws(() => g.assertNewInvoiceId([{ id: '2026-12-20' }], '2026-12-20'), { message: 'Счёт 2026-12-20 уже сохранён' });
   assert.doesNotThrow(() => g.assertNewInvoiceId([{ id: '2026-11-20' }], '2026-12-20'));
 });
+
+test('nothing entered: no uploaded EPD and no readings is rejected even if a stored EPD is pending', () => {
+  assert.throws(() => g.assertHasInput({ bill: null, readings: null }), { message: 'Загрузите квитанцию ЕПД и/или введите показания счётчиков' });
+  assert.doesNotThrow(() => g.assertHasInput({ bill: nov, readings: null }));
+  assert.doesNotThrow(() => g.assertHasInput({ bill: null, readings: dec }));
+});
