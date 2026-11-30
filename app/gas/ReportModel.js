@@ -18,6 +18,87 @@ function reportArticles_() {
   return all;
 }
 
+/** 1 -> "A", 27 -> "AA". */
+function columnLetter(n) {
+  var s = '';
+  while (n > 0) {
+    var r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+var REPORT_FIRST_ROW = 3; // rows 1–2 are headers
+
+function sumifsBill_(month, article) {
+  return 'SUMIFS(\'' + TAB.bills + '\'!I:I,\'' + TAB.bills + '\'!A:A,"' + month + '",\'' + TAB.bills + '\'!D:D,"' + article + '")';
+}
+
+function sumifsTenant_(month, article) {
+  return 'SUMIFS(\'' + TAB.charges + '\'!G:G,\'' + TAB.charges + '\'!B:B,"' + month + '",\'' + TAB.charges + '\'!C:C,"' + article + '")';
+}
+
+/**
+ * Report sheet layout: two header rows, one formula row per month (sheet rows from 3),
+ * then one SUM row per year. Columns: A month; per group "по ЕПД" | "арендатор";
+ * then totals "по ЕПД" | "арендатор" | "собственник" | "доля арендатора".
+ */
+function reportLayout(months) {
+  var n = REPORT_GROUPS.length;
+  var header1 = ['Месяц'];
+  var header2 = [''];
+  REPORT_GROUPS.forEach(function (gr) { header1.push(gr.title, ''); header2.push('по ЕПД', 'арендатор'); });
+  header1.push('Итого', '', '', '');
+  header2.push('по ЕПД', 'арендатор', 'собственник', 'доля арендатора');
+
+  var billTotalCol = columnLetter(2 + 2 * n);
+  var tenantTotalCol = columnLetter(3 + 2 * n);
+  var totalsFor = function (rowNo) {
+    var bills = [];
+    var tenants = [];
+    for (var i = 0; i < n; i++) {
+      bills.push(columnLetter(2 + 2 * i) + rowNo);
+      tenants.push(columnLetter(3 + 2 * i) + rowNo);
+    }
+    var R = billTotalCol + rowNo;
+    var S = tenantTotalCol + rowNo;
+    return ['=' + bills.join('+'), '=' + tenants.join('+'), '=' + R + '-' + S, '=IF(' + R + '>0,' + S + '/' + R + ',"")'];
+  };
+
+  var rows = months.map(function (m, idx) {
+    var rowNo = REPORT_FIRST_ROW + idx;
+    var row = [m];
+    REPORT_GROUPS.forEach(function (gr) {
+      if (gr.title === 'Перерасчёты') {
+        row.push('=SUMIFS(\'' + TAB.bills + '\'!J:J,\'' + TAB.bills + '\'!A:A,"' + m + '",\'' + TAB.bills + '\'!E:E,"<>' + CATEGORY_LABEL.insurance + '")');
+      } else {
+        row.push('=' + gr.articles.map(function (a) { return sumifsBill_(m, a); }).join('+'));
+      }
+      row.push('=' + gr.articles.map(function (a) { return sumifsTenant_(m, a); }).join('+'));
+    });
+    return row.concat(totalsFor(rowNo));
+  });
+
+  var years = [];
+  months.forEach(function (m) { if (years.indexOf(m.slice(0, 4)) < 0) years.push(m.slice(0, 4)); });
+  years.forEach(function (y, k) {
+    var first = REPORT_FIRST_ROW + months.findIndex(function (m) { return m.slice(0, 4) === y; });
+    var last = first + months.filter(function (m) { return m.slice(0, 4) === y; }).length - 1;
+    var rowNo = REPORT_FIRST_ROW + months.length + 1 + k; // one blank row between months and years
+    var row = [y];
+    for (var c = 2; c <= 3 + 2 * n + 1; c++) {
+      var L = columnLetter(c);
+      row.push('=SUM(' + L + first + ':' + L + last + ')');
+    }
+    var R = billTotalCol + rowNo;
+    var S = tenantTotalCol + rowNo;
+    row.push('=IF(' + R + '>0,' + S + '/' + R + ',"")');
+    rows.push(row);
+  });
+  return { header1: header1, header2: header2, rows: rows, yearsStartRow: REPORT_FIRST_ROW + months.length + 1 };
+}
+
 /** {month: {bill, tenant}} from «ЕПД» rows and «Начисления» rows. */
 function monthlySummary(billRows, chargeRows) {
   var articles = reportArticles_();
