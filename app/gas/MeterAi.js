@@ -1,15 +1,18 @@
 // Meter photo reading with Gemini: prompt, response schema, request and post-processing (pure).
 
-var METER_PROMPT = [
-  'You read utility meter photos for one apartment. There are exactly four meters:',
-  '- "cold": cold-water meter ITELMA, serial 21-103759, BLUE stripe on the dial.',
-  '- "hot": hot-water meter ITELMA, serial 21-303691, RED stripe on the dial.',
-  '- "day": electricity meter Mercury 200 (LCD), tariff indicator "T1" at the left of the display.',
-  '- "night": the same electricity meter showing tariff indicator "T2".',
-  'Water meters have 8 drums: 5 black (cubic metres) then 3 red (litres). value = black digits + "." + red digits, e.g. drums 00289303 -> 289.303. If a drum is between two digits take the LOWER digit (between 9 and 0 take 9).',
-  'The electricity LCD shows kWh with two decimals, e.g. "4983,49" -> 4983.49.',
-  'For every image (0-based index in the given order) return one object: image_index, meter (cold|hot|day|night|unknown), value (number or null if unreadable), digits_text (the digits exactly as seen), uncertain (true if any digit is ambiguous), note (short reason when uncertain or unknown).',
-].join('\n');
+/** The model prompt; meter serials come from .env via env(). */
+function meterPrompt() {
+  return [
+    'You read utility meter photos for one apartment. There are exactly four meters:',
+    '- "cold": cold-water meter ITELMA, serial ' + env('COLD_METER_SERIAL') + ', BLUE stripe on the dial.',
+    '- "hot": hot-water meter ITELMA, serial ' + env('HOT_METER_SERIAL') + ', RED stripe on the dial.',
+    '- "day": electricity meter Mercury 200 (LCD), tariff indicator "T1" at the left of the display.',
+    '- "night": the same electricity meter showing tariff indicator "T2".',
+    'Water meters have 8 drums: 5 black (cubic metres) then 3 red (litres). value = black digits + "." + red digits, e.g. drums 00289303 -> 289.303. If a drum is between two digits take the LOWER digit (between 9 and 0 take 9).',
+    'The electricity LCD shows kWh with two decimals, e.g. "4983,49" -> 4983.49.',
+    'For every image (0-based index in the given order) return one object: image_index, meter (cold|hot|day|night|unknown), value (number or null if unreadable), digits_text (the digits exactly as seen), uncertain (true if any digit is ambiguous), note (short reason when uncertain or unknown).',
+  ].join('\n');
+}
 
 var METER_SCHEMA = {
   type: 'ARRAY',
@@ -31,7 +34,7 @@ var GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/'
 
 /** images: [{mimeType, data(base64)}] -> generateContent request body. */
 function buildGeminiRequest(images) {
-  var parts = [{ text: METER_PROMPT }];
+  var parts = [{ text: meterPrompt() }];
   images.forEach(function (img) { parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } }); });
   return {
     contents: [{ role: 'user', parts: parts }],

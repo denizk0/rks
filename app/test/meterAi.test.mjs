@@ -45,7 +45,7 @@ test('more than four photos is reported', () => {
 test('buildGeminiRequest puts the prompt first and one inline image per photo', () => {
   const req = g.buildGeminiRequest([{ mimeType: 'image/jpeg', data: 'AAA' }, { mimeType: 'image/png', data: 'BBB' }]);
   const parts = req.contents[0].parts;
-  assert.equal(parts[0].text, g.METER_PROMPT);
+  assert.equal(parts[0].text, g.meterPrompt());
   assert.deepEqual(plain(parts.slice(1)), [
     { inline_data: { mime_type: 'image/jpeg', data: 'AAA' } },
     { inline_data: { mime_type: 'image/png', data: 'BBB' } },

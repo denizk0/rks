@@ -27,7 +27,7 @@ function tabSpecs_() {
 }
 
 function openBook() {
-  return SpreadsheetApp.openById(SPREADSHEET_ID);
+  return SpreadsheetApp.openById(env('SPREADSHEET_ID'));
 }
 
 function ensureTabs(ss) {

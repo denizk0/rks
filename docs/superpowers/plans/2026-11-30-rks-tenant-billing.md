@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Таблица: `1oivzwdn4507f_MZOl5hgePhOukixSSe69yx-DgDmR5Y`; вкладка «RKS Meters» не изменяется.
+- Таблица: `<SPREADSHEET_ID>`; вкладка «RKS Meters» не изменяется.
 - Вкладки: `Показания`, `ЕПД`, `Счета`, `Начисления`, `Отчёт`; заголовки — ровно как в Task 5 (`Rows.js`).
 - В `app/gas/*.js` верхний уровень содержит только `function` и `var` с литералами; никаких вызовов других файлов при загрузке, никаких `import/export` (Apps Script склеивает файлы в одну глобальную область, Node-тесты грузят их так же).
 - Деньги: каждая строка счёта `round2` (half-up до 0,01), итог — сумма строк. Расход: вода 3 знака, электричество 2 знака.
@@ -123,7 +123,7 @@ app/gas/HistoryData.js
 app/gas/Secrets.js
 ```
 - [ ] **Step 2: `app/package.json`** — `{"name":"rks-billing","private":true,"type":"module","scripts":{"test":"node --test test/","push":"clasp push -f","history":"node tools/build-history.mjs","secrets":"node tools/make-secrets.mjs","eval":"node tools/gemini-eval.mjs"},"devDependencies":{"pdfjs-dist":"4.10.38"}}`; `npm install` в `app/`.
-- [ ] **Step 3: Создать привязанный проект.** В `app/`: `clasp create-script --parentId 1oivzwdn4507f_MZOl5hgePhOukixSSe69yx-DgDmR5Y --title "RKS" --rootDir gas`. Ожидается `.clasp.json` со `scriptId`. Если ошибка «Apps Script API not enabled» — попросить владельца включить переключатель на script.google.com/home/usersettings; если «permission denied» — аккаунт clasp не владеет таблицей, остановиться и спросить.
+- [ ] **Step 3: Создать привязанный проект.** В `app/`: `clasp create-script --parentId <SPREADSHEET_ID> --title "RKS" --rootDir gas`. Ожидается `.clasp.json` со `scriptId`. Если ошибка «Apps Script API not enabled» — попросить владельца включить переключатель на script.google.com/home/usersettings; если «permission denied» — аккаунт clasp не владеет таблицей, остановиться и спросить.
 - [ ] **Step 4: `gas/appsscript.json`:**
 ```json
 {"timeZone":"Europe/Moscow","runtimeVersion":"V8","exceptionLogging":"STACKDRIVER",
@@ -357,8 +357,8 @@ assert.equal(g.monthNameRu('2026-11'), 'ноябрь 2026'); assert.equal(g.form
 `METER_PROMPT` (точно):
 ```
 You read utility meter photos for one apartment. There are exactly four meters:
-- "cold": cold-water meter ITELMA, serial 21-103759, BLUE stripe on the dial.
-- "hot": hot-water meter ITELMA, serial 21-303691, RED stripe on the dial.
+- "cold": cold-water meter ITELMA, serial <COLD_METER_SERIAL>, BLUE stripe on the dial.
+- "hot": hot-water meter ITELMA, serial <HOT_METER_SERIAL>, RED stripe on the dial.
 - "day": electricity meter Mercury 200 (LCD), tariff indicator "T1" at the left of the display.
 - "night": the same electricity meter showing tariff indicator "T2".
 Water meters have 8 drums: 5 black (cubic metres) then 3 red (litres). value = black digits + "." + red digits, e.g. drums 00289303 -> 289.303. If a drum is between two digits take the LOWER digit (between 9 and 0 take 9).
