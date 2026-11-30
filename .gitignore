@@ -1,0 +1,8 @@
+inbox/
+outbox/
+.env
+.idea/
+app/node_modules/
+app/gas/HistoryData.js
+app/gas/Secrets.js
+.superpowers/
