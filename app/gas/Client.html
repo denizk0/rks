@@ -158,6 +158,7 @@ $('photos').addEventListener('change', async e => {
       if (res.readings[k] !== null) $('r-' + k).value = fmt(res.readings[k], k === 'cold' || k === 'hot' ? 3 : 2).replace(/\s/g, '');
     }
     renderPrevReadings();
+    res.byImage.forEach(b => { if (app.photos[b.imageIndex]) app.photos[b.imageIndex].meter = b.meter; });
     res.byImage.forEach(b => { const cap = $('cap-' + b.imageIndex); if (cap) cap.textContent = `Фото ${b.imageIndex + 1}: ${METER_LABEL[b.meter] || 'не распознан'} ${b.value ?? ''}`; });
     const msgs = [...res.issues.map(t => [t, 'warn']), ...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])];
     setList($('readMsgs'), msgs.length ? msgs : [['Сверьте цифры с фото и нажмите «Рассчитать».', 'ok']]);
@@ -237,7 +238,7 @@ $('calc').addEventListener('click', preview);
 $('save').addEventListener('click', async () => {
   if (!app.lastPreviewOk) return;
   const p = payload();
-  p.data.photos = app.photos.map(({ name, mimeType, base64 }) => ({ name, mimeType, base64 }));
+  p.data.photos = app.photos.map(({ meter, mimeType, base64 }) => ({ meter, mimeType, base64 }));
   $('save').disabled = true; $('calc').disabled = true;
   setList($('invMsgs'), [['Сохраняю…', 'muted']]);
   try {

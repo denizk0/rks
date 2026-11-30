@@ -35,6 +35,22 @@ function normalizeReadings_(r) {
   return { date: r.date, month: r.month || monthOf(r.date), cold: r.cold, hot: r.hot, day: r.day, night: r.night };
 }
 
+/**
+ * What goes to Drive for one save (pure; Store.js writes it). The bill file only for a bill month the sheet
+ * doesn't have yet; photos only with readings.
+ */
+function driveFilesFor_(state, payload, pdf) {
+  var bill = payload.bill;
+  var billIsNew = bill && !state.bills.some(function (b) { return b.month === bill.month; });
+  var readings = normalizeReadings_(payload.readings);
+  return {
+    bill: billIsNew && payload.billFile && payload.billFile.base64
+      ? { month: bill.month, name: payload.billFile.name, base64: payload.billFile.base64 } : null,
+    readings: readings ? { date: readings.date, photos: payload.photos || [] } : null,
+    pdf: pdf,
+  };
+}
+
 /** Rows to append for one saved invoice; `state` is the sheet state before the upload. */
 function buildSaveRecords(state, payload, invoice, refs) {
   var readings = normalizeReadings_(payload.readings);
@@ -42,7 +58,7 @@ function buildSaveRecords(state, payload, invoice, refs) {
   var storeBill = bill && !state.bills.some(function (b) { return b.month === bill.month; });
   return {
     readingRow: readings ? readingToRow({ date: readings.date, month: readings.month, cold: readings.cold, hot: readings.hot,
-      day: readings.day, night: readings.night, source: 'приложение', photos: refs.folderUrl || '', comment: '' }) : null,
+      day: readings.day, night: readings.night, source: 'приложение', photos: refs.photosUrl || '', comment: '' }) : null,
     billRows: storeBill ? billToRows(bill, refs.billFileUrl || (payload.billFile && payload.billFile.name) || '') : [],
     invoiceRow: invoiceToRow(invoice, { rent: '', breakdown: describeInvoice_(invoice), comment: invoice.warnings.join('; '), pdf: refs.pdfUrl || '' }),
     chargeRows: invoiceCharges(invoice).map(chargeToRow),
@@ -145,7 +161,7 @@ function apiSaveInvoice(payload) {
     assertNewInvoiceId(st.invoices, p.invoice.id);
     var view = invoiceView(p.invoice, st.lastInvoice, getSetting('INVOICE_FOOTER') || '');
     var pdf = renderInvoicePdf(view, p.invoice.id);
-    var refs = saveInvoiceFiles(p.invoice.id, { billFile: payload.billFile, photos: payload.photos, pdf: pdf });
+    var refs = saveInvoiceFiles(p.invoice.id, driveFilesFor_(st, payload, pdf));
     appendRecords(ss, buildSaveRecords(st, payload, p.invoice, refs));
     rebuildReport(ss);
     return { id: p.invoice.id, total: p.invoice.total, pdfBase64: Utilities.base64Encode(pdf.getBytes()), pdfName: pdf.getName(),
