@@ -1,0 +1,32 @@
+<style>
+  :root { --fg:#1b1d21; --muted:#5f6670; --line:#dde1e6; --bg:#f6f7f9; --card:#fff; --accent:#1a6bd6; --ok:#1d7a3a; --warn:#a15c00; --err:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:4px 0 8px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  section, details { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:12px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  .muted { color:var(--muted); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
+  input[type=text], input[type=password], input[type=date], textarea {
+    width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  input[type=file] { width:100%; margin:4px 0; }
+  button { font:inherit; padding:10px 16px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  .grid4 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px 12px; }
+  .photos { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:8px 0; }
+  .photos figure { margin:0; font-size:12px; color:var(--muted); }
+  .photos img { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
+  ul.msgs { margin:8px 0 0; padding-left:18px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
+  table.kv { border-collapse:collapse; width:100%; font-size:14px; }
+  table.kv td { padding:4px 6px; border-bottom:1px solid var(--line); }
+  table.kv td:last-child { text-align:right; white-space:nowrap; }
+  iframe#preview { width:100%; min-height:520px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .recalc { display:flex; gap:8px; align-items:flex-start; margin:4px 0; font-size:14px; }
+  .total { font-size:20px; font-weight:700; }
+  @media (max-width:560px) { .photos { grid-template-columns:repeat(2, minmax(0,1fr)); } .grid4 { grid-template-columns:1fr 1fr; } }
+</style>

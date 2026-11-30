@@ -1,0 +1,241 @@
+<script type="module">
+import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+
+const $ = id => document.getElementById(id);
+const METER_LABEL = { cold: 'ХВС', hot: 'ГВС', day: 'T1 (день)', night: 'T2 (ночь)' };
+const app = { state: null, bill: null, billFile: null, photos: [], recalcOverrides: {}, lastPreviewOk: false };
+
+function call(fn, ...args) {
+  return new Promise((resolve, reject) =>
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+}
+
+const r1 = v => Math.round(v * 10) / 10;
+const todayIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const fmt = (x, d = 2) => (x === null || x === undefined || x === '') ? '' :
+  Number(x).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
+const parseNum = s => { const t = String(s || '').replace(/[\s ]/g, '').replace(',', '.'); return t === '' ? null : (/^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN); };
+
+function setList(el, items, cls) {
+  el.replaceChildren(...items.map(([text, c]) => { const li = document.createElement('li'); li.textContent = text; li.className = c || cls || ''; return li; }));
+}
+
+function fileToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+    return { name: file.name.replace(/\.\w+$/, '') + '.jpg', mimeType: 'image/jpeg', base64: await fileToBase64(blob), url: URL.createObjectURL(blob) };
+  } catch (e) {
+    return { name: file.name, mimeType: file.type || 'image/jpeg', base64: await fileToBase64(file), url: URL.createObjectURL(file) };
+  }
+}
+
+async function pdfItems(file) {
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), disableFontFace: true }).promise;
+  const page = await doc.getPage(1);
+  const vp = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  return tc.items.filter(i => i.str && i.str.trim())
+    .map(i => ({ str: i.str, x: r1(i.transform[4]), y: r1(vp.height - i.transform[5]), w: r1(i.width) }));
+}
+
+function renderState() {
+  const s = app.state;
+  const parts = [];
+  if (s.lastReadings) {
+    const r = s.lastReadings;
+    parts.push(`Последние выставленные показания ${r.date.split('-').reverse().join('.')}: ХВС ${fmt(r.cold, 3)}, ГВС ${fmt(r.hot, 3)}, T1 ${fmt(r.day)}, T2 ${fmt(r.night)}.`);
+  }
+  parts.push(s.pendingMonths.length ? `Невыставленные ЕПД: ${s.pendingMonths.join(', ')}.` : 'Невыставленных ЕПД нет.');
+  if (!s.settings.hasKey) parts.push('Нет ключа Gemini — откройте «Настройки» внизу.');
+  $('state').textContent = parts.join(' ');
+  $('s-model').value = s.settings.model || '';
+  $('s-footer').value = s.settings.footer || '';
+  $('s-keyState').textContent = s.settings.hasKey ? 'Ключ сохранён.' : 'Ключ не задан.';
+}
+
+function invalidate() {
+  app.lastPreviewOk = false;
+  $('save').disabled = true;
+}
+
+$('billFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  app.bill = null; app.billFile = null; invalidate();
+  if (!file) { $('billInfo').textContent = 'Необязательно, если новой квитанции нет.'; return; }
+  $('billInfo').textContent = 'Разбираю квитанцию…';
+  try {
+    const [items, base64] = await Promise.all([pdfItems(file), fileToBase64(file)]);
+    const res = await call('apiParseBill', items);
+    if (res.error) { $('billInfo').className = 'err'; $('billInfo').textContent = 'Не удалось разобрать ЕПД: ' + res.error; return; }
+    app.billFile = { name: file.name, base64 };
+    const b = res.bill;
+    const status = !res.billable ? `раньше ${app.state.firstBillableMonth} — только справочно`
+      : res.invoiced ? 'уже выставлена' : res.stored ? 'уже загружена' : 'новая';
+    app.bill = res.billable && !res.invoiced ? b : null;
+    const line = a => b.lines.find(l => l.article === a);
+    const rows = [
+      ['Месяц', b.month + ' — ' + status],
+      ['Тарифы ХВС / ГВС / водоотв.', [line('ХВС'), line('ГВС (носитель)'), line('Водоотведение')].map(l => l ? fmt(l.tariff) : '—').join(' / ')],
+      ['Тарифы эл. день / ночь', [line('Электричество день'), line('Электричество ночь')].map(l => l ? fmt(l.tariff) : '—').join(' / ')],
+      ['Отопление (начислено)', fmt(line('Отопление') ? line('Отопление').charged : 0)],
+      ['ГВС — энергия (начислено)', fmt(line('ГВС (энергия)') ? line('ГВС (энергия)').charged : 0)],
+      ['Перерасчёты всего', fmt(b.totals.recalc || 0)],
+    ];
+    const table = document.createElement('table'); table.className = 'kv';
+    rows.forEach(([k, v]) => { const tr = table.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v; });
+    const checks = document.createElement('ul'); checks.className = 'msgs';
+    setList(checks, b.checks.map(c => [(c.ok ? '✓ ' : '⚠ ') + c.message, c.ok ? 'ok' : (c.level === 'error' ? 'err' : 'warn')]));
+    $('billInfo').className = ''; $('billInfo').replaceChildren(table, checks);
+  } catch (err) {
+    $('billInfo').className = 'err'; $('billInfo').textContent = 'Ошибка: ' + (err.message || err);
+  }
+});
+
+$('photos').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  invalidate();
+  app.photos = [];
+  $('photoGrid').replaceChildren();
+  if (!files.length) return;
+  setList($('readMsgs'), [['Готовлю фото…', 'muted']]);
+  app.photos = await Promise.all(files.map(shrinkPhoto));
+  $('photoGrid').replaceChildren(...app.photos.map((p, i) => {
+    const f = document.createElement('figure');
+    const img = document.createElement('img'); img.src = p.url; img.alt = 'Фото ' + (i + 1);
+    const cap = document.createElement('figcaption'); cap.id = 'cap-' + i; cap.textContent = 'Фото ' + (i + 1);
+    f.append(img, cap); return f;
+  }));
+  setList($('readMsgs'), [['Распознаю показания…', 'muted']]);
+  try {
+    const res = await call('apiReadMeters', { images: app.photos.map(p => ({ mimeType: p.mimeType, data: p.base64 })), date: $('readDate').value });
+    if (res.error) { setList($('readMsgs'), [['Не удалось распознать: ' + res.error + '. Введите значения вручную.', 'err']]); return; }
+    for (const k of ['cold', 'hot', 'day', 'night']) {
+      if (res.readings[k] !== null) $('r-' + k).value = fmt(res.readings[k], k === 'cold' || k === 'hot' ? 3 : 2).replace(/\s/g, '');
+    }
+    res.byImage.forEach(b => { const cap = $('cap-' + b.imageIndex); if (cap) cap.textContent = `Фото ${b.imageIndex + 1}: ${METER_LABEL[b.meter] || 'не распознан'} ${b.value ?? ''}`; });
+    const msgs = [...res.issues.map(t => [t, 'warn']), ...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])];
+    setList($('readMsgs'), msgs.length ? msgs : [['Сверьте цифры с фото и нажмите «Рассчитать».', 'ok']]);
+  } catch (err) {
+    setList($('readMsgs'), [['Ошибка распознавания: ' + (err.message || err) + '. Введите значения вручную.', 'err']]);
+  }
+});
+
+['readDate', 'r-cold', 'r-hot', 'r-day', 'r-night', 'adjDesc', 'adjAmount'].forEach(id => $(id).addEventListener('input', invalidate));
+
+function readingsFromForm() {
+  const vals = {};
+  for (const k of ['cold', 'hot', 'day', 'night']) vals[k] = parseNum($('r-' + k).value);
+  if (Object.values(vals).every(v => v === null)) return { readings: null, errors: [] };
+  const errors = Object.entries(vals).filter(([, v]) => v === null || Number.isNaN(v)).map(([k]) => 'Проверьте значение: ' + METER_LABEL[k]);
+  return { readings: { date: $('readDate').value, ...vals }, errors };
+}
+
+function payload() {
+  const { readings, errors } = readingsFromForm();
+  const amount = parseNum($('adjAmount').value);
+  return {
+    errors,
+    data: {
+      bill: app.bill, billFile: app.billFile, photos: [], readings, date: todayIso(),
+      recalcOverrides: app.recalcOverrides,
+      adjustment: amount ? { description: $('adjDesc').value.trim() || 'Корректировка', amount } : null,
+    },
+  };
+}
+
+function renderRecalcs(inv) {
+  const box = $('recalcs');
+  if (!inv.recalcLines.length) { box.replaceChildren(); return; }
+  const title = document.createElement('label'); title.textContent = 'Перерасчёты из ЕПД (снимите галочку, чтобы не выставлять)';
+  box.replaceChildren(title, ...inv.recalcLines.map(r => {
+    const row = document.createElement('label'); row.className = 'recalc';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = r.included;
+    cb.addEventListener('change', () => { app.recalcOverrides[r.key] = cb.checked; preview(); });
+    const t = document.createElement('span');
+    t.textContent = `${r.month} · ${r.service}${r.reason ? ' (' + r.reason + ')' : ''}: ${fmt(r.amount)} ₽`;
+    row.append(cb, t); return row;
+  }));
+}
+
+async function preview() {
+  invalidate();
+  const p = payload();
+  if (!p.data.bill && !p.data.readings && !app.state.pendingMonths.length) {
+    setList($('invMsgs'), [['Загрузите квитанцию и/или введите показания.', 'err']]); return;
+  }
+  if (p.errors.length) { setList($('invMsgs'), p.errors.map(t => [t, 'err'])); return; }
+  setList($('invMsgs'), [['Считаю…', 'muted']]);
+  $('calc').disabled = true;
+  try {
+    const res = await call('apiPreviewInvoice', p.data);
+    setList($('invMsgs'), [...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])]);
+    if (res.invoice) {
+      renderRecalcs(res.invoice);
+      $('preview').hidden = false;
+      $('preview').srcdoc = res.html;
+      app.lastPreviewOk = !res.errors.length;
+      $('save').disabled = !app.lastPreviewOk;
+    }
+  } catch (err) {
+    setList($('invMsgs'), [['Ошибка: ' + (err.message || err), 'err']]);
+  } finally {
+    $('calc').disabled = false;
+  }
+}
+
+$('calc').addEventListener('click', preview);
+
+$('save').addEventListener('click', async () => {
+  if (!app.lastPreviewOk) return;
+  const p = payload();
+  p.data.photos = app.photos.map(({ name, mimeType, base64 }) => ({ name, mimeType, base64 }));
+  $('save').disabled = true; $('calc').disabled = true;
+  setList($('invMsgs'), [['Сохраняю…', 'muted']]);
+  try {
+    const res = await call('apiSaveInvoice', p.data);
+    if (res.errors && res.errors.length) { setList($('invMsgs'), res.errors.map(t => [t, 'err'])); $('calc').disabled = false; return; }
+    const bytes = Uint8Array.from(atob(res.pdfBase64), c => c.charCodeAt(0));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    a.download = res.pdfName; document.body.append(a); a.click(); a.remove();
+    const link = document.createElement('a'); link.href = res.folderUrl; link.target = '_blank'; link.textContent = 'Папка счёта на Google Диске';
+    const done = document.createElement('p'); done.className = 'ok'; done.textContent = `Счёт ${res.id} сохранён: ${fmt(res.total)} ₽. `;
+    done.append(link);
+    $('saved').replaceChildren(done);
+    setList($('invMsgs'), res.warnings.map(t => [t, 'warn']));
+    app.state = await call('apiGetState'); renderState();
+  } catch (err) {
+    setList($('invMsgs'), [['Ошибка сохранения: ' + (err.message || err), 'err']]);
+    $('calc').disabled = false;
+  }
+});
+
+$('s-save').addEventListener('click', async () => {
+  $('s-msg').textContent = 'Сохраняю…';
+  try {
+    const s = await call('apiSaveSettings', { apiKey: $('s-key').value, model: $('s-model').value, footer: $('s-footer').value });
+    $('s-key').value = '';
+    app.state.settings = s; renderState();
+    $('s-msg').textContent = 'Сохранено.';
+  } catch (err) { $('s-msg').textContent = 'Ошибка: ' + (err.message || err); }
+});
+
+$('readDate').value = todayIso();
+call('apiGetState').then(s => { app.state = s; renderState(); })
+  .catch(err => { $('state').className = 'err'; $('state').textContent = 'Не удалось загрузить состояние: ' + (err.message || err); });
+</script>

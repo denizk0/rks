@@ -1,0 +1,65 @@
+<!doctype html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+<main>
+  <h1>Счёт арендатору</h1>
+  <div id="state" class="muted">Загрузка…</div>
+
+  <section>
+    <h2>1. Квитанция ЕПД</h2>
+    <input type="file" id="billFile" accept="application/pdf,.pdf">
+    <div id="billInfo" class="muted">Необязательно, если новой квитанции нет.</div>
+  </section>
+
+  <section>
+    <h2>2. Показания</h2>
+    <label for="readDate">Дата показаний</label>
+    <input type="date" id="readDate">
+    <label for="photos">Фото счётчиков (4 шт.: ХВС, ГВС, T1, T2)</label>
+    <input type="file" id="photos" accept="image/*" multiple>
+    <div id="photoGrid" class="photos"></div>
+    <div class="grid4">
+      <div><label for="r-cold">ХВС, м³</label><input type="text" inputmode="decimal" id="r-cold"></div>
+      <div><label for="r-hot">ГВС, м³</label><input type="text" inputmode="decimal" id="r-hot"></div>
+      <div><label for="r-day">Эл. день T1, кВт·ч</label><input type="text" inputmode="decimal" id="r-day"></div>
+      <div><label for="r-night">Эл. ночь T2, кВт·ч</label><input type="text" inputmode="decimal" id="r-night"></div>
+    </div>
+    <ul id="readMsgs" class="msgs"></ul>
+  </section>
+
+  <section>
+    <h2>3. Счёт</h2>
+    <div class="row"><button id="calc">Рассчитать</button></div>
+    <div id="recalcs"></div>
+    <label for="adjDesc">Корректировка (необязательно)</label>
+    <div class="grid4">
+      <input type="text" id="adjDesc" placeholder="Например: перенос с прошлого месяца">
+      <input type="text" inputmode="decimal" id="adjAmount" placeholder="Сумма, ₽ (минус — в пользу арендатора)">
+    </div>
+    <ul id="invMsgs" class="msgs"></ul>
+    <iframe id="preview" title="Предпросмотр счёта" hidden></iframe>
+    <div class="row" style="margin-top:12px"><button id="save" disabled>Сохранить и скачать PDF</button></div>
+    <div id="saved"></div>
+  </section>
+
+  <details id="settings">
+    <summary>Настройки</summary>
+    <label for="s-key">Ключ Gemini</label>
+    <input type="password" id="s-key" autocomplete="off" placeholder="не меняется, если оставить пустым">
+    <div id="s-keyState" class="muted"></div>
+    <label for="s-model">Модель</label>
+    <input type="text" id="s-model">
+    <label for="s-footer">Текст внизу счёта (например, реквизиты для оплаты)</label>
+    <textarea id="s-footer" rows="3"></textarea>
+    <div class="row" style="margin-top:10px"><button class="secondary" id="s-save">Сохранить настройки</button><span id="s-msg" class="muted"></span></div>
+  </details>
+</main>
+<?!= include('Client'); ?>
+</body>
+</html>
