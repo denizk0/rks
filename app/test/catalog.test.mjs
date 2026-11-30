@@ -180,3 +180,14 @@ test('rebuildCatalog works with no archive folder and an empty tree', () => {
   assert.equal(sheet.cells['1,1'], 'Название');
   assert.equal(sheet.cells['2,1'], undefined);
 });
+
+test('isoToDate_ builds the date at noon so a sheet in another time zone still shows the same day', () => {
+  const g = loadGas();
+  const d = g.isoToDate_('2026-11-20');
+  assert.equal(d.getFullYear(), 2026);
+  assert.equal(d.getMonth(), 10);
+  assert.equal(d.getDate(), 20);
+  assert.equal(d.getHours(), 12);
+  assert.equal(g.isoToDate_('not a date'), 'not a date');
+  assert.equal(g.isoToDate_(''), '');
+});

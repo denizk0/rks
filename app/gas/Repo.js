@@ -47,7 +47,9 @@ function ensureTabs(ss) {
 function isoToDate_(v) {
   if (!v || typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return v === null || v === undefined ? '' : v;
   var p = v.split('-');
-  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  // Noon, not midnight: the sheet's time zone may differ from the script's (e.g. Vilnius vs Moscow), and a
+  // midnight date then shows as the previous day for part of the year. Noon is the same calendar day in both.
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12);
 }
 
 function dateToIso_(v) {
