@@ -36,3 +36,8 @@ var CATEGORY_LABEL = {
 };
 
 var DEFAULT_MODEL = 'gemini-3.5-flash';
+
+// Web app deployment (kept stable with `clasp update-deployment`); ScriptApp.getService().getUrl()
+// is unreliable for API-created deployments.
+var WEBAPP_DEPLOYMENT_ID = 'AKfycbx9o-YQrJywOvMD-502R-EywoWe3XZEVeIXgzjXnnWBlLQFSyl2Kpc3NFMUnTldD1mt-g';
+var WEBAPP_URL = 'https://script.google.com/macros/s/' + WEBAPP_DEPLOYMENT_ID + '/exec';

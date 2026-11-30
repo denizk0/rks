@@ -53,9 +53,9 @@ async function main() {
         errors.push(`${set.set}: ${e.message}`);
       }
       names.forEach((n, i) => {
-        const [meter, value] = set.files[n];
+        const [meter, value, tolOverride] = set.files[n];
         const r = results.find(x => x.image_index === i);
-        const tol = meter === 'cold' || meter === 'hot' ? 0.005 : 0.011;
+        const tol = tolOverride ?? (meter === 'cold' || meter === 'hot' ? 0.005 : 0.011);
         if (r && r.meter === meter && r.value !== null && Math.abs(r.value - value) <= tol) right++;
         else if (results.length) errors.push(`${set.set} ${n}: got ${r ? `${r.meter} ${r.value}` : 'nothing'}, want ${meter} ${value}`);
       });
