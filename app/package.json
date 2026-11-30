@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
-    "push": "clasp push -f",
+    "env": "node tools/make-env.mjs",
+    "push": "node tools/make-env.mjs && clasp push -f",
+    "deploy": "node tools/deploy.mjs",
     "history": "node tools/build-history.mjs",
     "secrets": "node tools/make-secrets.mjs",
     "eval": "node tools/gemini-eval.mjs"

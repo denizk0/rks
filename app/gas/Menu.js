@@ -12,11 +12,12 @@ function onOpen() {
 }
 
 function menuOpenApp() {
+  var url = webAppUrl();
   var html = HtmlService.createHtmlOutput(
     '<div style="font-family:Arial;font-size:14px">'
-    + '<p><a href="' + WEBAPP_URL + '" target="_blank" onclick="setTimeout(function(){google.script.host.close()},500)">'
+    + '<p><a href="' + url + '" target="_blank" onclick="setTimeout(function(){google.script.host.close()},500)">'
     + 'Открыть приложение RKS</a></p>'
-    + '<p style="color:#666;font-size:12px;word-break:break-all">' + WEBAPP_URL + '</p></div>')
+    + '<p style="color:#666;font-size:12px;word-break:break-all">' + url + '</p></div>')
     .setWidth(420).setHeight(140);
   SpreadsheetApp.getUi().showModalDialog(html, 'RKS');
 }

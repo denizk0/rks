@@ -6,10 +6,18 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const GAS_DIR = path.resolve(import.meta.dirname, '../gas');
-const SKIP = new Set(['Spike.js', 'Secrets.js']);
+// Env.js (generated from .env) is never loaded: tests get TEST_ENV, tools pass the real values.
+const SKIP = new Set(['Spike.js', 'Secrets.js', 'Env.js']);
 
-export function loadGas() {
-  const ctx = vm.createContext({ console });
+export const TEST_ENV = Object.freeze({
+  SPREADSHEET_ID: 'test-spreadsheet-id',
+  WEBAPP_DEPLOYMENT_ID: 'test-deployment-id',
+  COLD_METER_SERIAL: '00-000001',
+  HOT_METER_SERIAL: '00-000002',
+});
+
+export function loadGas(env = TEST_ENV) {
+  const ctx = vm.createContext({ console, ENV: { ...env } });
   const files = fs.readdirSync(GAS_DIR).filter(f => f.endsWith('.js') && !SKIP.has(f)).sort();
   for (const f of files) {
     vm.runInContext(fs.readFileSync(path.join(GAS_DIR, f), 'utf8'), ctx, { filename: f });

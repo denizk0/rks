@@ -26,7 +26,8 @@ async function main() {
   const env = readEnv(path.resolve(APP, '../.env'));
   const key = env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY not found in .env');
-  const g = loadGas();
+  // The prompt must carry the real meter serials, exactly as in production.
+  const g = loadGas({ COLD_METER_SERIAL: env.COLD_METER_SERIAL, HOT_METER_SERIAL: env.HOT_METER_SERIAL });
   const sets = JSON.parse(fs.readFileSync(path.join(APP, 'test/fixtures/photo-labels.json'), 'utf8'));
   const models = process.argv.slice(2).length ? process.argv.slice(2) : DEFAULT_MODELS;
 

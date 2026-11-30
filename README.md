@@ -35,7 +35,8 @@ the implementation plan in [`docs/superpowers/plans/`](docs/superpowers/plans/).
 rks/
 ├── README.md
 ├── .gitignore                  # keeps personal data, the key and generated files out of git
-├── .env                        # (not in git) GEMINI_API_KEY, optional MODEL_NAME
+├── .env                        # (not in git) every ID and key: sheet, script, deployment, meters, Gemini
+├── .env.example                # the list of .env keys with explanations — copy it to .env
 ├── inbox/                      # (not in git) real bills and photos, used by tests and tools
 │   ├── bills/YYYY-MM-01/*.pdf  #   one EPD PDF per bill month
 │   └── readings/YYYY-MM-DD/    #   4 meter photos per reading date
@@ -43,14 +44,14 @@ rks/
 │   ├── specs/…-design.md       # agreed rules and architecture (source of truth for the rules)
 │   └── plans/…-billing.md      # step-by-step implementation plan
 └── app/                        # the Apps Script project + its Node test bench
-    ├── .clasp.json             # clasp link: scriptId, parentId (the sheet), rootDir "gas"
-    ├── package.json            # npm scripts: test, push, history, secrets, eval
+    ├── .clasp.json             # (generated, not in git) clasp link: scriptId, parentId (the sheet), rootDir "gas"
+    ├── package.json            # npm scripts: test, env, push, deploy, history, secrets, eval
     ├── data/
     │   └── history-source.json # curated history from the old «RKS Meters» tab (12 invoices)
     ├── gas/                    # everything here is uploaded to Apps Script by `clasp push`
     │   ├── appsscript.json     #   manifest: V8, Europe/Moscow, OAuth scopes, web app access
-    │   ├── Config.js           #   constants: sheet ID, tab names, meters, first billable month,
-    │   │                       #   default Gemini model, web app deployment ID
+    │   ├── Config.js           #   constants: tab names, meters, first billable month, default
+    │   │                       #   Gemini model; env() reads the .env values from Env.js
     │   │   ── pure logic (no Google services; unit-tested in Node) ──
     │   ├── BillParser.js       #   EPD page text → structured bill + self-checks
     │   ├── Classify.js         #   EPD service name → article and billing category
@@ -77,10 +78,13 @@ rks/
     │   ├── Client.html         #   page script: pdf.js, photo resize, calls to api*
     │   ├── Styles.html         #   page styles
     │   │   ── generated, not in git ──
+    │   ├── Env.js              #   `npm run env` → `var ENV = {...}` (sheet ID, deployment ID, serials)
     │   ├── HistoryData.js      #   `npm run history` → data for «Импорт истории»
     │   └── Secrets.js          #   `npm run secrets` → one-time key bootstrap; delete after use
     ├── test/                   # node:test suites (*.test.mjs), fixtures, gas-context.mjs
     └── tools/
+        ├── make-env.mjs        # builds gas/Env.js and .clasp.json from ../.env (prints key names only)
+        ├── deploy.mjs          # make-env + clasp push + update the web app deployment
         ├── build-history.mjs   # builds gas/HistoryData.js from data/ + inbox/bills
         ├── make-secrets.mjs    # builds gas/Secrets.js from ../.env (prints key names only)
         ├── gemini-eval.mjs     # measures Gemini accuracy on 15 labelled photo sets
@@ -195,44 +199,45 @@ Turn on **Google Apps Script API** at <https://script.google.com/home/usersettin
 
 ### A. New computer, same sheet (the usual case)
 
-The sheet, the script project and the web app already exist. You only need the code and access.
+The sheet, the script project and the web app already exist. You only need the code, the `.env` and access.
 
-```powershell
-git clone https://github.com/denizk0/rks.git
-cd rks\app
-npm install                 # pdfjs-dist for tests and tools
-clasp login                 # browser sign-in with the sheet owner's account
-clasp list-deployments      # should list the web app deployment — proves login and access work
-```
-
-Then put back the files that aren't in git. Copy them from the old computer or a backup:
-
-- `rks\.env` with `GEMINI_API_KEY=...`. You only need it for `npm run eval` and `npm run secrets`.
-- `rks\inbox\bills\YYYY-MM-01\*.pdf`, one EPD PDF per month, 2025-11 to 2026-11. Most tests need these.
-- `rks\inbox\readings\YYYY-MM-DD\*.jpg`, which only `npm run eval` uses.
-
-Check the setup with `npm test`. All 99 tests should pass.
+1. Clone the repo: `git clone <repo-url> rks`.
+2. Put back the files that aren't in git. Copy them from the old computer or a backup:
+   - **`rks\.env`** (required). It holds every ID: sheet, script, web app deployment, meter serials and the Gemini key. If it's lost, rebuild it from `.env.example`. The values are in the sheet's URL, in the Apps Script editor (Project settings → Script ID) and in the output of `clasp list-deployments`.
+   - **`rks\inbox\bills\YYYY-MM-01\*.pdf`**, one EPD PDF per month, 2025-11 to 2026-11. Most tests need these.
+   - **`rks\inbox\readings\YYYY-MM-DD\*.jpg`**, which only `npm run eval` uses.
+3. Then:
+   ```powershell
+   cd rks\app
+   npm install                 # pdfjs-dist for tests and tools
+   npm run env                 # .env → gas/Env.js + .clasp.json
+   clasp login                 # browser sign-in with the sheet owner's account
+   clasp list-deployments      # should list WEBAPP_DEPLOYMENT_ID — proves login and access work
+   npm test                    # all 104 tests should pass
+   ```
 
 ### B. Brand-new deployment (new sheet or new Google account)
 
 1. **Sheet.** Create or choose the Google Sheet and copy its ID from the URL: `https://docs.google.com/spreadsheets/d/<ID>/edit`.
-2. **Config.** In `app/gas/Config.js` set `SPREADSHEET_ID`. Also check `METERS` (meter serial numbers), `FIRST_BILLABLE_MONTH` and `DEFAULT_MODEL`.
-3. **Script project.** The current `app/.clasp.json` points at the old project, so move it out of the way. Then create a new project bound to the sheet:
+2. **`.env`.** Copy `.env.example` to `.env`. Fill in `SPREADSHEET_ID`, `COLD_METER_SERIAL`, `HOT_METER_SERIAL` and `GEMINI_API_KEY`. Also check `FIRST_BILLABLE_MONTH` and `DEFAULT_MODEL` in `app/gas/Config.js`.
+3. **Script project.** Create a project bound to the sheet:
    ```powershell
    cd app
-   Remove-Item .clasp.json
-   clasp create-script --parentId <SHEET_ID> --title "RKS" --rootDir gas
+   Remove-Item .clasp.json -ErrorAction SilentlyContinue
+   clasp create-script --parentId <SPREADSHEET_ID> --title "RKS" --rootDir gas
    git checkout -- gas/appsscript.json   # only if clasp replaced the manifest with a default one
-   clasp push -f
+   ```
+   Copy the `scriptId` from the new `.clasp.json` into `SCRIPT_ID` in `.env`. Then upload the code:
+   ```powershell
+   npm run push                          # .env → gas/Env.js + .clasp.json, then clasp push -f
    ```
 4. **Web app.** Create the deployment:
    ```powershell
    clasp create-deployment -d "RKS"
    ```
-   Copy the deployment ID it prints (`AKfycb…`) into `WEBAPP_DEPLOYMENT_ID` in `Config.js`. Then push and redeploy so the menu link points to it:
+   Copy the deployment ID it prints (`AKfycb…`) into `WEBAPP_DEPLOYMENT_ID` in `.env`. Then ship again so the menu link points to it:
    ```powershell
-   clasp push -f
-   clasp update-deployment <DEPLOYMENT_ID> -d "RKS"
+   npm run deploy -- "RKS"
    ```
 5. **Permissions.** Open the sheet and reload it. The «RKS» menu appears. Run any menu item and approve the permissions it asks for: Sheets, Drive, external requests and UI. Google warns that the app isn't verified, which is normal for a personal script. Click *Advanced → Go to RKS*.
 6. **Gemini key.** Open the app («RKS → Открыть приложение»), go to «Настройки» (Settings), paste the key and save. For the alternative bootstrap from `.env`, see [Settings and secrets](#settings-and-secrets).
@@ -257,18 +262,24 @@ Check the setup with `npm test`. All 99 tests should pass.
 ```powershell
 cd app
 npm test                                   # must be green
-clasp push -f                              # upload gas/ (replaces the remote project's files)
-clasp update-deployment <WEBAPP_DEPLOYMENT_ID> -d "what changed"
+npm run deploy -- "what changed"
 ```
 
-`<WEBAPP_DEPLOYMENT_ID>` is the value in `app/gas/Config.js`. Updating that deployment keeps the web app URL the same, so bookmarks and the menu link keep working.
+`npm run deploy` (`tools/deploy.mjs`) does three things:
 
-`clasp list-deployments` shows two entries. One is the versioned deployment, which matches `WEBAPP_DEPLOYMENT_ID`, e.g. `AKfycbx9o… @4 - RKS v4`. The other is marked `@HEAD`: that's Apps Script's built-in test deployment, so leave it alone.
+1. Regenerates `gas/Env.js` and `.clasp.json` from `.env`.
+2. Runs `clasp push -f`, which uploads `gas/` and replaces the remote project's files.
+3. Runs `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>`.
 
+Updating that one deployment keeps the web app URL the same, so bookmarks and the menu link keep working.
+
+`clasp list-deployments` shows two entries. One is the versioned deployment, which matches `WEBAPP_DEPLOYMENT_ID` in `.env`, e.g. `AKfycb… @4 - RKS v4`. The other is marked `@HEAD`: that's Apps Script's built-in test deployment, so leave it alone.
+
+- **Use `npm run push` / `npm run deploy`, not bare `clasp push`.** The live code reads the sheet ID, the deployment ID and the meter serials from `gas/Env.js`. A bare `clasp push` from a checkout with no `Env.js` uploads code without them. Every call then fails with «Нет SPREADSHEET_ID в gas/Env.js…».
 - **`clasp push`** updates the code the **sheet menu** runs right away.
 - **The web app URL** (`/exec`) keeps serving the **deployed version** until you run `clasp update-deployment`. If the page looks old, you probably skipped this step.
 - **Use `update-deployment`, not `create-deployment`.** A new deployment gets a new URL.
-- `clasp push -f` uploads **everything** in `app/gas/`, including the git-ignored `HistoryData.js` and `Secrets.js` if they exist. Delete `Secrets.js` once the key is stored. `HistoryData.js` is harmless to keep.
+- `clasp push -f` uploads **everything** in `app/gas/`, including the git-ignored `Env.js`, `HistoryData.js` and `Secrets.js` if they exist. `Env.js` must be there. Delete `Secrets.js` once the key is stored. `HistoryData.js` is harmless to keep.
 
 ---
 
@@ -311,6 +322,23 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 
 ## Settings and secrets
 
+### Local: `.env` (repo root, never in git)
+
+All deployment-specific identifiers live here and nowhere in the tracked code or docs. The docs refer to them as `<KEY_NAME>`. See `.env.example` for the template.
+
+| Key | Used by | What it is |
+|---|---|---|
+| `SPREADSHEET_ID` | `Env.js` → `openBook()`; `.clasp.json` `parentId` | the Google Sheet |
+| `SCRIPT_ID` | `.clasp.json` `scriptId` | the Apps Script project bound to the sheet |
+| `WEBAPP_DEPLOYMENT_ID` | `Env.js` → menu link; `npm run deploy` | the web app deployment (`AKfycb…`) |
+| `COLD_METER_SERIAL`, `HOT_METER_SERIAL` | `Env.js` → Gemini prompt | water meter serial numbers |
+| `GEMINI_API_KEY`, `MODEL_NAME` | `npm run secrets`, `npm run eval` | never copied into `Env.js` |
+| `POWER_METER_SERIAL`, `EPD_ACCOUNT_NUMBER` | nothing (reference only) | electricity meter serial, EPD personal account |
+
+`npm run env` reads `.env` and writes the git-ignored `app/gas/Env.js` (`var ENV = {...}`) and `app/.clasp.json`. It prints key names only. Inside Apps Script the code reads values through `env('NAME')`, which fails with a clear message if a value is missing.
+
+### In Apps Script: Script Properties
+
 | Setting | Where | Default |
 |---|---|---|
 | `GEMINI_API_KEY` | Script Properties | — (the page asks for it) |
@@ -325,14 +353,13 @@ Change them in the app under «Настройки» (Settings). An empty key or 
 ```powershell
 cd app
 npm run secrets                            # writes gas/Secrets.js from ../.env
-clasp push -f
-clasp update-deployment <WEBAPP_DEPLOYMENT_ID>
+npm run deploy -- "key bootstrap"
 ```
 
 1. Run the commands above.
 2. Open the app once. The key moves into Script Properties.
 3. Delete `gas/Secrets.js`.
-4. Run `clasp push -f` and `clasp update-deployment` again.
+4. Run `npm run deploy` again.
 
 The key must never appear in the source, the logs or the sheet. Gemini errors mask it as `***`.
 
@@ -345,17 +372,21 @@ Run everything from `app/`:
 | Command | What it does |
 |---|---|
 | `npm test` | runs all `test/*.test.mjs` with `node:test` |
+| `npm run env` | builds `gas/Env.js` and `.clasp.json` from `../.env` |
+| `npm run push` | `npm run env`, then `clasp push -f` |
+| `npm run deploy [-- "description"]` | `npm run push`, then `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>` |
 | `npm run history` | builds `gas/HistoryData.js` for «Импорт истории» |
 | `npm run secrets` | builds `gas/Secrets.js` from `../.env` |
-| `npm run eval [model …]` | Gemini accuracy on 15 labelled photo sets (60 photos); needs `.env` and `inbox/readings/` |
-| `npm run push` | same as `clasp push -f` |
+| `npm run eval [model …]` | Gemini accuracy on 15 labelled photo sets (60 photos), using the real meter serials; needs `.env` and `inbox/readings/` |
 
-`test/gas-context.mjs` loads every `gas/*.js` file (except `Secrets.js`) into one `vm` context, mirroring how Apps Script works. The tests then call the pure functions directly.
+`test/gas-context.mjs` loads every `gas/*.js` file into one `vm` context, mirroring how Apps Script works, except `Secrets.js` and `Env.js`. The tests then call the pure functions directly.
+
+The tests never see the real IDs. They get placeholder values (`TEST_ENV`), so they run without a `.env`.
 
 The suites that parse real bills (`api`, `attribution`, `billParser`, `history`, `invoice`, `invoiceView`, `rows`) read `../inbox/bills/<YYYY-MM-01>/*.pdf`. That folder is private and not in git, so those suites fail with `ENOENT` without it. The rest run on a fresh clone:
 
 ```powershell
-node --test test/util.test.mjs test/classify.test.mjs test/readings.test.mjs test/meterAi.test.mjs test/client.test.mjs test/repoSpecs.test.mjs test/reportLayout.test.mjs
+node --test test/env.test.mjs test/util.test.mjs test/classify.test.mjs test/readings.test.mjs test/meterAi.test.mjs test/client.test.mjs test/repoSpecs.test.mjs test/reportLayout.test.mjs
 ```
 
 ---
@@ -366,7 +397,9 @@ node --test test/util.test.mjs test/classify.test.mjs test/readings.test.mjs tes
 |---|---|
 | clasp: *User has not enabled the Apps Script API* | enable it at <https://script.google.com/home/usersettings>, wait a minute, retry |
 | clasp: *permission denied* / project not found | `clasp login` with the account that owns the sheet |
-| Web app shows old behaviour after a push | `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>` |
+| Web app shows old behaviour after a push | `npm run deploy` (a push alone doesn't update the web app) |
+| «Нет SPREADSHEET_ID в gas/Env.js — заполните .env и выполните npm run env» (or another key) | the code was pushed without `Env.js`. Fill in `.env` and run `npm run deploy` |
+| `.env not found` / `Missing in .env: …` | copy `.env.example` to `.env` (repo root) and fill in the keys it names |
 | «Нет ключа Gemini — откройте «Настройки»» | paste the key in «Настройки» |
 | `Gemini HTTP 429` / other Gemini error | free-tier limit or outage. Type the four values in yourself and save as usual |
 | «Счёт … уже сохранён» | an invoice with that reading date already exists. Check the date. To redo a saved invoice, delete its rows by hand: its row in «Счета», its rows in «Начисления», its readings row in «Показания», and the «ЕПД» rows if that bill month was first uploaded with it. Then run «Перестроить отчёт» |

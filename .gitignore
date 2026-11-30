@@ -5,4 +5,7 @@ outbox/
 app/node_modules/
 app/gas/HistoryData.js
 app/gas/Secrets.js
+# generated from .env by app/tools/make-env.mjs
+app/gas/Env.js
+app/.clasp.json
 .superpowers/

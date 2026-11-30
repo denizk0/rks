@@ -1,7 +1,18 @@
 // Project-wide constants. Top level holds only literals (Apps Script loads
 // files in one global scope; Node tests load them into one vm context).
 
-var SPREADSHEET_ID = '1oivzwdn4507f_MZOl5hgePhOukixSSe69yx-DgDmR5Y';
+// Deployment-specific values (sheet ID, web app deployment, meter serials) live in ../../.env.
+// tools/make-env.mjs turns them into gas/Env.js (`var ENV = {...}`, not in git). Read them
+// through env() at call time: Apps Script loads Config.js before Env.js.
+function env(name) {
+  var v = typeof ENV !== 'undefined' && ENV ? ENV[name] : '';
+  if (!v) throw new Error('Нет ' + name + ' в gas/Env.js — заполните .env и выполните npm run env');
+  return v;
+}
+
+function webAppUrl() {
+  return 'https://script.google.com/macros/s/' + env('WEBAPP_DEPLOYMENT_ID') + '/exec';
+}
 
 var TAB = {
   readings: 'Показания',
@@ -11,11 +22,12 @@ var TAB = {
   report: 'Отчёт',
 };
 
+// Water meter serials (used in the Gemini prompt): env('COLD_METER_SERIAL'), env('HOT_METER_SERIAL').
 var METERS = {
-  cold: { serial: '21-103759', label: 'ХВС', article: 'ХВС', unit: 'м³', decimals: 3 },
-  hot: { serial: '21-303691', label: 'ГВС', article: 'ГВС (носитель)', unit: 'м³', decimals: 3 },
-  day: { serial: '20200583', label: 'Электричество день (T1)', article: 'Электричество день', unit: 'кВт·ч', decimals: 2 },
-  night: { serial: '20200583', label: 'Электричество ночь (T2)', article: 'Электричество ночь', unit: 'кВт·ч', decimals: 2 },
+  cold: { label: 'ХВС', article: 'ХВС', unit: 'м³', decimals: 3 },
+  hot: { label: 'ГВС', article: 'ГВС (носитель)', unit: 'м³', decimals: 3 },
+  day: { label: 'Электричество день (T1)', article: 'Электричество день', unit: 'кВт·ч', decimals: 2 },
+  night: { label: 'Электричество ночь (T2)', article: 'Электричество ночь', unit: 'кВт·ч', decimals: 2 },
 };
 
 // Bills older than this month are reference-only and never enter a new invoice.
@@ -37,7 +49,5 @@ var CATEGORY_LABEL = {
 
 var DEFAULT_MODEL = 'gemini-3.5-flash';
 
-// Web app deployment (kept stable with `clasp update-deployment`); ScriptApp.getService().getUrl()
-// is unreliable for API-created deployments.
-var WEBAPP_DEPLOYMENT_ID = 'AKfycbx9o-YQrJywOvMD-502R-EywoWe3XZEVeIXgzjXnnWBlLQFSyl2Kpc3NFMUnTldD1mt-g';
-var WEBAPP_URL = 'https://script.google.com/macros/s/' + WEBAPP_DEPLOYMENT_ID + '/exec';
+// The web app URL comes from env('WEBAPP_DEPLOYMENT_ID') (kept stable with `clasp update-deployment`);
+// ScriptApp.getService().getUrl() is unreliable for API-created deployments.
