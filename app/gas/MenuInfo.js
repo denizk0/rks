@@ -64,6 +64,23 @@ function menuDialogHtml(info, outcome) {
   return h.join('');
 }
 
+/**
+ * The small window shown to the owner when the spreadsheet opens: a link to the app and where to find it later.
+ * It does not block the sheet (Menu.js shows it modeless).
+ */
+function welcomeDialogHtml(url) {
+  var e = escapeHtml_;
+  return ['<div style="' + MENU_DIALOG_STYLE_ + '">',
+    '<p style="margin:0 0 12px">Здесь вы выставляете счёт арендатору: загружаете квитанцию ЕПД и фото счётчиков, '
+      + 'проверяете цифры и скачиваете счёт.</p>',
+    '<p style="margin:0 0 12px"><a href="' + e(url) + '" target="_blank" style="display:inline-block;padding:10px 16px;'
+      + 'background:#1a73e8;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold" '
+      + 'onclick="setTimeout(function(){google.script.host.close()},500)">Открыть приложение RKS</a></p>',
+    '<p style="margin:0;font-size:12px;color:#5f6368">Окно можно просто закрыть — таблицу оно не блокирует. '
+      + 'Ссылка всегда есть в меню RKS → «Открыть приложение».</p>',
+    '</div>'].join('');
+}
+
 /** Rough dialog height in pixels for the text it holds (HtmlService wants a number). */
 function menuDialogHeight(info, outcome) {
   var textLines = Math.ceil(info.what.length / 62) + outcome.lines.reduce(function (n, l) { return n + Math.ceil(String(l).length / 62); }, 0);

@@ -463,6 +463,10 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 
 Every item ends with a dialog in Russian that has two parts: «Что делает этот пункт» (the explanation) and «Результат» (what happened this time: counts and period, «Расхождений нет» or the list of differences, or «Не получилось» with the reason). The slow items («Перестроить отчёт», «Обновить список файлов») also show a toast while they work. The explanations and the wording of the results are in `app/gas/MenuInfo.js` (`MENU_ITEMS`), and `onOpen` builds the menu from the same list, so a new item gets its explanation by being added there.
 
+**Welcome window.** When the owner opens the sheet, a small window with a button «Открыть приложение RKS» appears (`welcomeOnOpen` in `Menu.js`, text in `MenuInfo.js`). It does not block the sheet and can just be closed. It is shown only if the person opening the sheet is the sheet's owner (the active user's email equals the owner's). The app link works for the owner alone, so anybody the sheet is shared with, and any case where the check can't be made, sees no window.
+
+Google does not let the plain `onOpen` (a *simple trigger*) show a window: it fails with «Specified permissions are not sufficient to call Ui.showModelessDialog». So the window comes from an *installable* trigger, which has to be added once: *Extensions → Apps Script → Triggers (clock icon) → Add Trigger*, function `welcomeOnOpen`, event source «From spreadsheet», event type «On open», Save. A new sheet needs the same step. To switch the window off, delete that trigger.
+
 The one-time setup and check functions have no menu item. Open *Extensions → Apps Script*, pick the function in the list at the top and press *Run*:
 
 | Function | What it does |

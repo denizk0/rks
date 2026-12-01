@@ -123,3 +123,56 @@ test('menu handlers show the dialog with the title of the item; an error becomes
   assert.equal(shown[2].title, 'Справка по меню RKS');
   assert.ok(shown[2].html.includes('Самопроверка отчёта'));
 });
+
+test('welcomeDialogHtml: a button with the app link, and where to find it later', () => {
+  const html = g.welcomeDialogHtml('https://script.google.com/macros/s/X/exec?a=1&b="2"');
+  assert.ok(html.includes('href="https://script.google.com/macros/s/X/exec?a=1&amp;b=&quot;2&quot;"'));
+  assert.ok(html.includes('Открыть приложение RKS'));
+  assert.ok(html.includes('меню RKS'));
+  assert.ok(html.includes('не блокирует'));
+});
+
+// onOpen with fakes: who is opening the sheet, and what the screen shows.
+function openSheetAs({ me, owner, ownerThrows = false, uiThrows = false }) {
+  const shown = [];
+  const calls = [];
+  const menu = { addItem() { return menu; }, addSeparator() { return menu; }, addToUi() { calls.push('menu'); return menu; } };
+  g.Session = { getActiveUser: () => ({ getEmail: () => me }) };
+  g.SpreadsheetApp = {
+    getActive: () => ({ getOwner: () => { if (ownerThrows) throw new Error('no access'); return owner ? { getEmail: () => owner } : null; } }),
+    getUi: () => ({
+      createMenu: () => menu,
+      showModelessDialog: (o, title) => { if (uiThrows) throw new Error('ui'); shown.push({ html: o.html, title, w: o.w, h: o.h }); },
+    }),
+  };
+  g.HtmlService = { createHtmlOutput: html => ({ html, setWidth(w) { this.w = w; return this; }, setHeight(h) { this.h = h; return this; } }) };
+  g.env = name => (name === 'WEBAPP_DEPLOYMENT_ID' ? 'DEPLOY123' : 'x');
+  g.onOpen(); // the simple trigger: builds the menu
+  const shownByOnOpen = shown.length;
+  g.welcomeOnOpen(); // the installable trigger: the welcome window
+  return { shown, calls, shownByOnOpen };
+}
+
+test('the owner gets the app window from the installable trigger (modeless, with the link); the simple onOpen shows none', () => {
+  const { shown, calls, shownByOnOpen } = openSheetAs({ me: 'Owner@Example.com', owner: 'owner@example.com' });
+  assert.deepEqual([...calls], ['menu']);
+  assert.equal(shownByOnOpen, 0, 'a simple trigger is not allowed to show dialogs');
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].title, 'RKS — счёт арендатору');
+  assert.ok(shown[0].html.includes('https://script.google.com/macros/s/DEPLOY123/exec'));
+  assert.deepEqual([shown[0].w, shown[0].h], [440, 200]);
+});
+
+test('anybody who is not the owner, or whose identity is unknown, gets the menu but no window', () => {
+  for (const who of [{ me: 'tenant@example.com', owner: 'owner@example.com' }, { me: '', owner: 'owner@example.com' },
+    { me: 'owner@example.com', owner: null }, { me: 'owner@example.com', owner: 'o@x.com', ownerThrows: true }]) {
+    const { shown, calls } = openSheetAs(who);
+    assert.equal(shown.length, 0, JSON.stringify(who));
+    assert.deepEqual([...calls], ['menu'], 'the menu is still built: ' + JSON.stringify(who));
+  }
+});
+
+test('a failure of the window itself never breaks opening the sheet', () => {
+  const { calls } = openSheetAs({ me: 'owner@example.com', owner: 'owner@example.com', uiThrows: true });
+  assert.deepEqual([...calls], ['menu']);
+});

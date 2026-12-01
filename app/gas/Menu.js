@@ -7,6 +7,38 @@ function onOpen() {
   var menu = SpreadsheetApp.getUi().createMenu('RKS');
   MENU_ITEMS.forEach(function (item) { menu.addItem(item.title, item.fn); });
   menu.addSeparator().addItem(MENU_HELP_ITEM.title, MENU_HELP_ITEM.fn).addToUi();
+  // No dialog here: a simple onOpen trigger runs with limited permissions and Google refuses to show one
+  // («Specified permissions are not sufficient to call Ui.showModelessDialog»). The welcome window comes from
+  // the installable trigger below, welcomeOnOpen.
+}
+
+/**
+ * True only when we can tell that the person who opened the sheet is its owner. The app link works for the owner
+ * alone, so everybody else (the sheet may be shared) gets no dialog. If the check can't be made, the answer is no.
+ */
+function isOwnerNow_() {
+  try {
+    var me = Session.getActiveUser().getEmail();
+    var owner = SpreadsheetApp.getActive().getOwner();
+    return !!me && !!owner && String(me).toLowerCase() === String(owner.getEmail()).toLowerCase();
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Handler of an INSTALLABLE «On open» trigger (Apps Script → Triggers → function welcomeOnOpen, event source
+ * «From spreadsheet», event type «On open»). Unlike the simple onOpen it has full permissions, so it can show a
+ * window: a small modeless one with a button to the app, only for the owner. Never breaks opening the sheet.
+ */
+function welcomeOnOpen() {
+  try {
+    if (!isOwnerNow_()) return;
+    var html = HtmlService.createHtmlOutput(welcomeDialogHtml(webAppUrl())).setWidth(440).setHeight(200);
+    SpreadsheetApp.getUi().showModelessDialog(html, 'RKS — счёт арендатору');
+  } catch (e) {
+    // The menu is already there; a missing welcome window is not worth an error on every open.
+  }
 }
 
 function menuInfo_(fn) {
