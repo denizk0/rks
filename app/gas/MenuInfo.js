@@ -48,8 +48,8 @@ function menuLabel_(text) {
  */
 function menuDialogHtml(info, outcome) {
   var e = escapeHtml_;
+  // The window title (set by Menu.js) already names the item, so the body starts with the explanation.
   var h = ['<div style="' + MENU_DIALOG_STYLE_ + '">',
-    '<h3 style="margin:0 0 12px;font-size:17px">' + e(info.title) + '</h3>',
     menuLabel_('Что делает этот пункт'), '<p style="margin:0 0 14px">' + e(info.what) + '</p>',
     menuLabel_('Результат'),
     '<p style="margin:0 0 6px;font-weight:bold;color:' + (outcome.ok ? '#188038' : '#c5221f') + '">'

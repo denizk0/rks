@@ -36,7 +36,7 @@ test('onOpen builds the menu from the same list, then a separator and the help i
 test('menuDialogHtml shows the explanation and the result; text is escaped', () => {
   const info = g.MENU_ITEMS[1];
   const html = g.menuDialogHtml(info, { ok: true, lines: ['Готово <b>2</b> & всё'] });
-  assert.ok(html.includes('Перестроить отчёт'));
+  assert.ok(!html.includes('<h3'), 'the window title names the item, the body does not repeat it');
   assert.ok(html.includes('Что делает этот пункт'));
   assert.ok(html.includes(info.what.slice(0, 40)));
   assert.ok(html.includes('Результат'));
