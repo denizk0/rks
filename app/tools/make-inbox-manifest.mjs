@@ -2,8 +2,8 @@
 //   var INBOX_MANIFEST = { 'ЕПД': { '2025-11-01': { 'ЕПД Мск_long (12).pdf': 132071 } },
 //                          'Показания': { '2025-08-18': { '5357170978578366417.jpg': 131072, … } }, 'Счета': {} };
 // section → dated folder → file name → size in bytes. Drive sections: inbox/bills → ЕПД, inbox/readings → Показания,
-// inbox/invoices → Счета. «Собрать всё в папке RKS» creates these dated folders in the live sections, and
-// «Перенести историю из Архива в рабочие папки» checks every file by name and size.
+// inbox/invoices → Счета. menuOrganizeDrive creates these dated folders in the live sections, and
+// menuVerifyInbox checks every file by name and size.
 import fs from 'node:fs';
 import path from 'node:path';
 

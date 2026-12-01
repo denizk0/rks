@@ -77,14 +77,14 @@ rks/
     │   ├── Pdf.js              #   invoice HTML → PDF
     │   ├── Settings.js         #   Script Properties (key, model, invoice footer)
     │   ├── Menu.js             #   «RKS» spreadsheet menu
-    │   ├── History.js          #   one-time «Импорт истории»
+    │   ├── History.js          #   one-time `importHistory` (run from the editor)
     │   │   ── web page ──
     │   ├── Index.html          #   page markup (3 steps, past invoices, settings)
     │   ├── Client.html         #   page script: pdf.js, photo resize, calls to api*
     │   ├── Styles.html         #   page styles
     │   │   ── generated, not in git ──
     │   ├── Env.js              #   `npm run env` → `var ENV = {...}` (sheet ID, deployment ID, serials)
-    │   ├── HistoryData.js      #   `npm run history` → data for «Импорт истории»
+    │   ├── HistoryData.js      #   `npm run history` → data for `importHistory`
     │   ├── InboxManifest.js    #   `npm run inbox` → dated folders, file names and sizes of the local inbox
     │   └── Secrets.js          #   `npm run secrets` → one-time key bootstrap; delete after use
     ├── test/                   # node:test suites (*.test.mjs), fixtures, gas-context.mjs
@@ -190,9 +190,9 @@ RKS/
 
 The local `inbox/` and the live Drive folders use the same layout: `inbox/bills` ↔ `ЕПД`, `inbox/readings` ↔ `Показания`, `inbox/invoices` ↔ `Счета`, one folder per date, files keep their names.
 
-- **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. It also creates the dated folders of the local inbox in `ЕПД/`, `Показания/` and `Счета/`, taken from `gas/InboxManifest.js` (made by `npm run inbox`, see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
+- **`menuOrganizeDrive`** (run from the Apps Script editor) builds this tree and moves the sheet into it. It also creates the dated folders of the local inbox in `ЕПД/`, `Показания/` and `Счета/`, taken from `gas/InboxManifest.js` (made by `npm run inbox`, see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
 - **What the app writes.** On «Сохранить» the bill goes to `ЕПД/<YYYY-MM-01>/` (only for a bill month the sheet doesn't have yet), the photos to `Показания/<reading date>/` and the invoice PDF to `Счета/<ID>/`, where the ID is the reading date (or the invoice date if there are no readings). Bill and photos keep the names they were uploaded with. The page turns a photo into a JPEG at most 1600 px wide, so «IMG_0042.HEIC» is stored as «IMG_0042.jpg». Two photos with the same name get « (2)», « (3)» before the extension. A retry never duplicates a file. The sheet stores the links: the «ЕПД» tab the bill file, «Показания» the photos folder, «Счета» the PDF.
-- **«RKS → Сверить файлы с локальной inbox»** compares every file of the local `inbox/` with the live folders by name and size and reports what is missing or differs. It needs `gas/InboxManifest.js` (`npm run inbox`, then `npm run deploy`).
+- **`menuVerifyInbox`** (run from the Apps Script editor) compares every file of the local `inbox/` with the live folders by name and size and reports what is missing or differs. It needs `gas/InboxManifest.js` (`npm run inbox`, then `npm run deploy`).
 - **History.** On 2026-12-01 the 13 bills and 60 photos of the local `inbox/` were copied into `ЕПД/<date>/` and `Показания/<date>/` with their original names and checked against the local files (73 of 73, sizes equal). The first upload copy, the `Архив/` folder, was then moved to the Drive Trash, and nothing in the sheet or the code refers to it.
 - **Catalog.** The «Файлы» tab lists every file under `ЕПД/`, `Показания/` and `Счета/`. If someone later makes an `Архив/ЕПД`, `Архив/Показания` or `Архив/Счета` folder, the catalog also lists files that exist only there, marked «архив». Files present in both places point to the live copy.
 - **Not in Drive on purpose:** `.env` (secrets) and the code (it lives in git).
@@ -387,7 +387,7 @@ The sheet, the script project and the web app already exist. You only need the c
    npm run history     # writes gas/HistoryData.js
    clasp push -f
    ```
-   Then in the sheet run «RKS → Импорт истории» (import history). It creates the four data tabs, fills them and builds «Отчёт». It refuses to run if the tabs already have data.
+   Then in the sheet open *Extensions → Apps Script*, pick `importHistory` in the function list and press *Run* (import history). It creates the four data tabs, fills them and builds «Отчёт». It refuses to run if the tabs already have data.
 
    On a new sheet this step is required, not optional:
    - It's the only step that creates the data tabs. Saving an invoice assumes they already exist.
@@ -395,7 +395,7 @@ The sheet, the script project and the web app already exist. You only need the c
 
    The app as it stands can't start from an empty history.
 8. **Privacy.** In the sheet's *Share* settings, turn off "Anyone with the link". Otherwise a tenant who has the link can see the owner's report.
-9. **Drive.** Run «RKS → Собрать всё в папке RKS». It moves the sheet into the Drive folder `RKS` and creates `ЕПД/`, `Показания/` and `Счета/` there (plus the dated folders of your local `inbox/`). If you have the old history, upload each local folder into the live folder of the same name, then run «Сверить файлы с локальной inbox». See [Google Drive: everything in one folder](#google-drive-everything-in-one-folder).
+9. **Drive.** Run `menuOrganizeDrive` from the Apps Script editor. It moves the sheet into the Drive folder `RKS` and creates `ЕПД/`, `Показания/` and `Счета/` there (plus the dated folders of your local `inbox/`). If you have the old history, upload each local folder into the live folder of the same name, then run `menuVerifyInbox`. See [Google Drive: everything in one folder](#google-drive-everything-in-one-folder).
 
 ---
 
@@ -457,11 +457,17 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 | Открыть приложение | link to the web app |
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
-| Собрать всё в папке RKS | create the Drive folder tree and move the sheet into `RKS` (safe to repeat) |
-| Сверить файлы с локальной inbox | check every file of the local `inbox/` against `ЕПД/`, `Показания/`, `Счета/` by name and size |
 | Обновить список файлов | rewrite the «Файлы» tab from Drive (also done after every save) |
-| Импорт истории | one-time history import (refuses if the tabs already have data) |
-| Пробный PDF | diagnostic: writes a sample invoice PDF into the Drive folder `RKS` |
+
+The one-time setup and check functions have no menu item. Open *Extensions → Apps Script*, pick the function in the list at the top and press *Run*:
+
+| Function | What it does |
+|---|---|
+| `importHistory` | one-time history import (refuses if the tabs already have data) |
+| `menuOrganizeDrive` | create the Drive folder tree and move the sheet into `RKS` (safe to repeat) |
+| `menuVerifyInbox` | check every file of the local `inbox/` against `ЕПД/`, `Показания/`, `Счета/` by name and size |
+
+To put one of them back in the menu, add an `.addItem(...)` line to `onOpen` in `Menu.js` and run `npm run deploy`.
 
 ---
 
@@ -520,8 +526,8 @@ Run everything from `app/`:
 | `npm run env` | builds `gas/Env.js` and `.clasp.json` from `../.env` |
 | `npm run push` | `npm run env`, then `clasp push -f` |
 | `npm run deploy [-- "description"]` | `npm run push`, then `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>` |
-| `npm run history` | builds `gas/HistoryData.js` for «Импорт истории» |
-| `npm run inbox` | builds `gas/InboxManifest.js` (dated folders, file names and sizes of `inbox/`) for «Собрать всё в папке RKS» and the check of «Сверить файлы с локальной inbox» |
+| `npm run history` | builds `gas/HistoryData.js` for `importHistory` |
+| `npm run inbox` | builds `gas/InboxManifest.js` (dated folders, file names and sizes of `inbox/`) for `menuOrganizeDrive` and the check of `menuVerifyInbox` |
 | `npm run secrets` | builds `gas/Secrets.js` from `../.env` |
 | `npm run eval [model …]` | Gemini accuracy on 15 labelled photo sets (60 photos), using the real meter serials; needs `.env` and `inbox/readings/` |
 
@@ -549,7 +555,7 @@ node --test test/readmeExample.test.mjs test/store.test.mjs test/env.test.mjs te
 | «Нет ключа Gemini — откройте «Настройки»» | paste the key in «Настройки» |
 | `Gemini HTTP 429` / other Gemini error | free-tier limit or outage. Type the four values in yourself and save as usual |
 | «Счёт … уже сохранён» | an invoice with that reading date already exists. Check the date. To redo a saved invoice, delete its rows by hand: its row in «Счета», its rows in «Начисления», its readings row in «Показания», and the «ЕПД» rows if that bill month was first uploaded with it. Then run «Перестроить отчёт» |
-| Save fails on a brand-new sheet (e.g. an error about `null`) | the data tabs don't exist yet. Run «Импорт истории» first (setup step B7) |
+| Save fails on a brand-new sheet (e.g. an error about `null`) | the data tabs don't exist yet. Run `importHistory` first (setup step B7) |
 | EPD parse error | only the first page of an МосОблЕИРЦ EPD is supported. Any other format is out of scope |
 | «Импорт отменён: вкладки уже заполнены» | the import is one-time only. Clear the four data tabs first if you really want to re-import |
 | Report totals look off | «RKS → Самопроверка отчёта», then «Перестроить отчёт» |
