@@ -94,7 +94,7 @@ function styleCatalog_(sh, entries, count) {
   sh.getRange(1, 1, count + 1, width).createFilter();
 }
 
-/** Rewrites the «Файлы» tab from Drive. Returns {total, live, archive} — what the tab now lists. */
+/** Rewrites the «Файлы» tab from Drive. Returns {total, live, archive, bySection} — what the tab now lists. */
 function rebuildCatalog(ss) {
   var entries = mergeCatalog(listDriveEntries_(rksRootFolder_()));
   var rows = entries.map(function (e) {
@@ -115,9 +115,14 @@ function rebuildCatalog(ss) {
     sh.getRange(2, 1, rows.length, width).setValues(rows);
   }
   styleCatalog_(sh, entries, rows.length);
+  var bySection = {};
+  CATALOG_SECTIONS.forEach(function (s) {
+    bySection[s.section] = entries.filter(function (e) { return e.section === s.section; }).length;
+  });
   return {
     total: entries.length,
     live: entries.filter(function (e) { return e.source === 'live'; }).length,
     archive: entries.filter(function (e) { return e.source === 'archive'; }).length,
+    bySection: bySection,
   };
 }
