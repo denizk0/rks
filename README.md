@@ -49,7 +49,7 @@ rks/
     ├── .clasp.json             # (generated, not in git) clasp link: scriptId, parentId (the sheet), rootDir "gas"
     ├── package.json            # npm scripts: test, env, push, deploy, history, secrets, eval
     ├── data/
-    │   └── history-source.json # curated history from the old «RKS Meters» tab (12 invoices)
+    │   └── history-source.json # curated history from the old «[Archive] RKS Meters» tab (12 invoices)
     ├── gas/                    # everything here is uploaded to Apps Script by `clasp push`
     │   ├── appsscript.json     #   manifest: V8, Europe/Moscow, OAuth scopes, web app access
     │   ├── Config.js           #   constants: tab names, meters, first billable month, default
@@ -174,7 +174,7 @@ The invoice ID is the reading date `YYYY-MM-DD`, or the invoice date if there ar
 | «Отчёт» (report) | month | SUMIFS over «ЕПД» and «Начисления»: billed vs. tenant vs. owner per article, tenant share %, yearly totals, 2 charts |
 | «Файлы» (files) | Drive file | catalog of every bill, photo and invoice PDF in Drive: title, category, date, month, folder, source (рабочая папка / архив), type, size, modified, «Открыть» and «Скачать» links, file ID. Rewritten from Drive after every save and by «RKS → Обновить список файлов». Never edit it by hand |
 
-The old «RKS Meters» tab is never touched. It stays as the archive.
+The old hand-kept tab «[Archive] RKS Meters» (named «RKS Meters» until 2026-12-01) is never touched and nothing reads it: its history was imported into the tabs above. It stays as the archive.
 
 ### Google Drive: everything in one folder
 
