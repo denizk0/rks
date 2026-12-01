@@ -7,6 +7,32 @@ function onOpen() {
   var menu = SpreadsheetApp.getUi().createMenu('RKS');
   MENU_ITEMS.forEach(function (item) { menu.addItem(item.title, item.fn); });
   menu.addSeparator().addItem(MENU_HELP_ITEM.title, MENU_HELP_ITEM.fn).addToUi();
+  showWelcomeToOwner_();
+}
+
+/**
+ * True only when we can tell that the person who opened the sheet is its owner. The app link works for the owner
+ * alone, so everybody else (the sheet may be shared) gets no dialog. If the check can't be made, the answer is no.
+ */
+function isOwnerNow_() {
+  try {
+    var me = Session.getActiveUser().getEmail();
+    var owner = SpreadsheetApp.getActive().getOwner();
+    return !!me && !!owner && String(me).toLowerCase() === String(owner.getEmail()).toLowerCase();
+  } catch (e) {
+    return false;
+  }
+}
+
+/** A window with the link to the app, when the owner opens the sheet. Never breaks opening the sheet. */
+function showWelcomeToOwner_() {
+  try {
+    if (!isOwnerNow_()) return;
+    var html = HtmlService.createHtmlOutput(welcomeDialogHtml(webAppUrl())).setWidth(440).setHeight(200);
+    SpreadsheetApp.getUi().showModelessDialog(html, 'RKS — счёт арендатору');
+  } catch (e) {
+    // The menu is already there; a missing welcome window is not worth an error on every open.
+  }
 }
 
 function menuInfo_(fn) {
