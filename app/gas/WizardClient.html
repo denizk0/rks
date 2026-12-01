@@ -11,10 +11,41 @@ const KEYS = ['cold', 'hot', 'day', 'night'];
 const METER_NAME = { cold: 'Холодная вода', hot: 'Горячая вода', day: 'Электричество днём (T1)', night: 'Электричество ночью (T2)' };
 const DEC = { cold: 3, hot: 3, day: 2, night: 2 };
 const app = { state: null, step: 1, bill: null, billFile: null, photos: [], recalcOverrides: {}, lastPreviewOk: false, saved: false, pastLoaded: false };
+window.__rksReady = true; // the page script runs (Wizard.html's 30 s fallback stays quiet)
+
+// Loading window (#busy): open while the page waits — for the server, the PDF reader or the photos.
+// Nested waits keep it open and show the text of the latest one.
+const busyTexts = [];
+function showBusy() {
+  $('busy').hidden = !busyTexts.length;
+  if (busyTexts.length) $('busyText').textContent = busyTexts[busyTexts.length - 1];
+}
+async function busy(text, work) {
+  busyTexts.push(text);
+  showBusy();
+  try {
+    return await work();
+  } finally {
+    busyTexts.splice(busyTexts.lastIndexOf(text), 1);
+    showBusy();
+  }
+}
+
+const BUSY_TEXT = {
+  apiWizardState: 'Загружаю данные…',
+  apiWizardParseBill: 'Читаю квитанцию…',
+  apiReadMeters: 'Распознаю цифры на фото… это может занять до минуты.',
+  apiPreviewInvoice: 'Считаю счёт…',
+  apiSaveInvoice: 'Сохраняю счёт… не закрывайте страницу.',
+  apiListInvoices: 'Загружаю прошлые счета…',
+  apiInvoiceHtml: 'Загружаю счёт…',
+  apiInvoicePdf: 'Готовлю PDF…',
+  apiSaveSettings: 'Сохраняю настройки…',
+};
 
 function call(fn, ...args) {
-  return new Promise((resolve, reject) =>
-    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+  return busy(BUSY_TEXT[fn] || 'Загружаю…', () => new Promise((resolve, reject) =>
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args)));
 }
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -181,8 +212,10 @@ $('billFile').addEventListener('change', async e => {
   setStatus([['Читаю квитанцию…', 'muted']]);
   $('tariffs').replaceChildren();
   try {
-    const [items, base64] = await Promise.all([pdfItems(file), fileToBase64(file)]);
-    const res = await call('apiWizardParseBill', items);
+    const [base64, res] = await busy('Читаю квитанцию…', async () => {
+      const [items, b64] = await Promise.all([pdfItems(file), fileToBase64(file)]);
+      return [b64, await call('apiWizardParseBill', items)];
+    });
     if (res.error) {
       setStatus([['Не получилось прочитать этот файл как квитанцию за квартиру (ЕПД). Выберите другой PDF или нажмите «Новой квитанции нет».', 'err'],
         ['Подробности: ' + res.error, 'muted']]);
@@ -263,7 +296,7 @@ $('photos').addEventListener('change', async e => {
   $('photoGrid').replaceChildren();
   if (!files.length) return;
   setList($('readMsgs'), [['Готовлю фото…', 'muted']]);
-  app.photos = await Promise.all(files.map(shrinkPhoto));
+  app.photos = await busy('Готовлю фото…', () => Promise.all(files.map(shrinkPhoto)));
   $('photoGrid').replaceChildren(...app.photos.map((p, i) => {
     const f = el('figure');
     const img = el('img'); img.src = p.url; img.alt = 'Фото ' + (i + 1);
@@ -502,6 +535,7 @@ $('s-save').addEventListener('click', async () => {
 
 $('readDate').value = todayIso();
 showStep(1);
-call('apiWizardState').then(s => { app.state = s; renderState(); renderStart(); })
+// The loading window (shown by Wizard.html from the start) stays up until the start state is here.
+busy('Загружаю данные…', async () => { app.state = await call('apiWizardState'); renderState(); renderStart(); })
   .catch(err => { $('state').className = 'err'; $('state').textContent = 'Не удалось загрузить данные: ' + errText(err) + '. Обновите страницу.'; });
 </script>

@@ -7,6 +7,7 @@
   <?!= include('WizardStyles'); ?>
 </head>
 <body>
+<div id="busy" class="busy" role="status" aria-live="polite"><div class="busy-box"><span class="spinner"></span><span id="busyText">Загружаю данные…</span></div></div>
 <main>
   <h1>Счёт арендатору</h1>
   <p class="beta">Новая версия (проба). Старая работает как раньше: меню RKS → «Открыть приложение».</p>
@@ -120,6 +121,14 @@
     <div class="nav"><button type="button" class="secondary" id="s-save">Сохранить настройки</button><span id="s-msg" class="muted"></span></div>
   </details>
 </main>
+<script>
+  // If the page script never starts (no network, a blocked library), the loading window says so after 30 s.
+  setTimeout(function () {
+    if (window.__rksReady) return;
+    var t = document.getElementById('busyText');
+    if (t) t.textContent = 'Страница не загрузилась. Обновите страницу (F5) или попробуйте позже.';
+  }, 30000);
+</script>
 <?!= include('WizardClient'); ?>
 </body>
 </html>

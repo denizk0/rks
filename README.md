@@ -439,6 +439,11 @@ Updating that one deployment keeps the web app URL the same, so bookmarks and th
 
 Open the app from the sheet («RKS → Открыть приложение») or from a bookmark of the web app URL. Both work on a phone.
 
+**Loading window.** Whenever the page waits — for the first data, the bill, the photos, the calculation, the save, a
+PDF — a window with a spinner covers it and says what is happening («Загружаю данные…», «Считаю счёт…» …); the page
+can't be clicked until it closes. If the page script never starts, after 30 s the window says to reload the page.
+The same window is in «помощник». Texts: `BUSY_TEXT` in `Client.html` / `WizardClient.html`.
+
 1. **Квитанция ЕПД (bill).** Choose the month's EPD PDF.
    - The page shows the month and the parsed totals.
    - It shows the bill's status: «новая» (new), «уже загружена» (already stored), «уже выставлена» (already invoiced, so its amounts aren't charged again) or «только справочно» (reference only, older than `FIRST_BILLABLE_MONTH`).
