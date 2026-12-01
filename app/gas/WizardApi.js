@@ -1,4 +1,5 @@
 // The three-step wizard (Wizard.html, opened with ?ui=wizard): pure helpers + read-only endpoints.
+// Named WizardApi.js, not Wizard.js: Apps Script names files without the extension, and Wizard.html exists.
 // Saving and the invoice calculation are the same as on the old page (apiPreviewInvoice / apiSaveInvoice).
 // Spec: docs/superpowers/specs/2026-12-01-landlord-wizard-design.md
 

@@ -80,7 +80,7 @@ rks/
     │   ├── Menu.js             #   «RKS» spreadsheet menu: runs each item and shows «what it does / result»
     │   ├── MenuInfo.js         #   menu texts (what each item does) and the result dialogs (pure)
     │   ├── History.js          #   one-time `importHistory` (run from the editor)
-    │   ├── Wizard.js           #   the wizard: step-1 tariffs, bill status in plain words, saved invoice HTML (+ read-only api*)
+    │   ├── WizardApi.js        #   the wizard: step-1 tariffs, bill status in plain words, saved invoice HTML (+ read-only api*)
     │   │   ── web page ──
     │   ├── Index.html          #   page markup (3 steps, past invoices, settings)
     │   ├── Client.html         #   page script: pdf.js, photo resize, calls to api*

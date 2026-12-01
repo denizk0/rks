@@ -1,4 +1,4 @@
-// Wizard server logic (Wizard.js): what step 1 shows about a bill, the bill status in plain words,
+// Wizard server logic (WizardApi.js): what step 1 shows about a bill, the bill status in plain words,
 // the wizard's start state and a saved invoice's HTML.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

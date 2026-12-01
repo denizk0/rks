@@ -63,7 +63,7 @@
   `WIZARD_DEPLOYMENT_ID` в `Env.js`. Прежние пункты меню, `Index.html`, `Client.html`, `Styles.html` и вся логика
   расчёта не трогаются (проверка — `git diff main`). Если `WIZARD_DEPLOYMENT_ID` не задан, новый пункт показывает
   «Новая версия ещё не выпущена», а не ошибку.
-- **Новые серверные функции** — в новом файле `Wizard.js`, только чтение (сохранение — прежний `apiSaveInvoice`).
+- **Новые серверные функции** — в новом файле `WizardApi.js` (не `Wizard.js`: в Apps Script имя файла без расширения должно быть уникальным, а `Wizard.html` уже есть), только чтение (сохранение — прежний `apiSaveInvoice`).
 - **Перед первой загрузкой** скачать текущий код из Apps Script (`clasp pull` во временную папку) и сравнить с `main`:
   если там есть код, которого нет в `main`, — остановиться и спросить владельца.
 - **`npm run deploy:beta`** перед `clasp push -f` проверяет, что есть `gas/Env.js`, `gas/HistoryData.js` и
@@ -145,7 +145,7 @@
 | `gas/Api.js` | только `doGet(e)`: `?ui=wizard` → шаблон `Wizard`, иначе `Index` |
 | `gas/Config.js`, `gas/MenuInfo.js`, `gas/Menu.js` | `wizardUrl()` (бета-ссылка или `null`); пункт «Открыть новую версию (мастер)» после «Открыть приложение»; `menuOpenWizard` |
 | `tools/make-env.mjs` | `WIZARD_DEPLOYMENT_ID` в `Env.js` (необязательный ключ) |
-| `gas/Wizard.js` (новый) | чистая `wizardTariffs(bill, …)` → строки для шага 1; эндпоинты `apiWizardState`, `apiWizardParseBill`, `apiInvoiceHtml` (только чтение) |
+| `gas/WizardApi.js` (новый) | чистая `wizardTariffs(bill, …)` → строки для шага 1; эндпоинты `apiWizardState`, `apiWizardParseBill`, `apiInvoiceHtml` (только чтение) |
 | `gas/Wizard.html`, `WizardClient.html`, `WizardStyles.html` (новые) | разметка, скрипт и стили мастера; вспомогательные функции (pdf.js, сжатие фото) скопированы из `Client.html`, чтобы не трогать старые файлы |
 | `tools/deploy-beta.mjs` (новый), `package.json` | `npm run deploy:beta -- "что изменилось"` |
 | `.env.example`, README | `WIZARD_DEPLOYMENT_ID`; раздел «Мастер (бета)»: ссылка, загрузка, перевод на основную |
