@@ -11,12 +11,29 @@ function existingFolder_(parent, name) {
   return it.hasNext() ? it.next() : null;
 }
 
+/**
+ * What a reading photo shows: the Drive description if it has one. A photo from the local inbox that has no
+ * description yet gets it here, from INBOX_METERS (gas/InboxManifest.js, built from the labelled photo sets),
+ * so the history is filled in by the next catalog refresh.
+ */
+function noteOf_(file, section, folder) {
+  var note = file.getDescription() || '';
+  if (!note && section === 'Показания' && typeof INBOX_METERS !== 'undefined' && INBOX_METERS) {
+    var known = INBOX_METERS[section + '/' + folder + '/' + file.getName()];
+    if (known) {
+      file.setDescription(known);
+      note = known;
+    }
+  }
+  return note;
+}
+
 function entryOf_(file, section, folder, source) {
   return {
     section: section, folder: folder, source: source,
     name: file.getName(), id: file.getId(), mime: file.getMimeType(), size: file.getSize(),
     updated: Utilities.formatDate(file.getLastUpdated(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm'),
-    url: file.getUrl(),
+    url: file.getUrl(), note: noteOf_(file, section, folder),
   };
 }
 

@@ -1,6 +1,7 @@
 // «Файлы» catalog: pure row building / merging, and the Drive scan against an in-memory fake of DriveApp.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { loadGas } from './gas-context.mjs';
 
 const entry = (o) => ({ section: 'ЕПД', folder: '2026-11-01', source: 'live', name: 'a.pdf', id: 'id1',
@@ -86,10 +87,12 @@ function fakeTree() {
       getFolders() { let i = 0; const a = this.folders; return { hasNext: () => i < a.length, next: () => a[i++] }; },
       getFiles() { let i = 0; const a = this.files; return { hasNext: () => i < a.length, next: () => a[i++] }; },
       add(nm) { return mkFolder(nm, this); },
-      put(nm, size = 1024) {
+      put(nm, size = 1024, description = '') {
         const id = 'file' + (++n);
-        this.files.push({ getName: () => nm, getId: () => id, getMimeType: () => 'application/pdf', getSize: () => size,
-          getLastUpdated: () => new Date(Date.UTC(2026, 10, 30, 7, 5)), getUrl: () => 'https://drive/view/' + id });
+        const file = { description, getName: () => nm, getId: () => id, getMimeType: () => 'application/pdf', getSize: () => size,
+          getLastUpdated: () => new Date(Date.UTC(2026, 10, 30, 7, 5)), getUrl: () => 'https://drive/view/' + id,
+          getDescription() { return this.description; }, setDescription(d) { this.description = d; } };
+        this.files.push(file);
         return id;
       },
     };
@@ -179,6 +182,39 @@ test('rebuildCatalog works with no archive folder and an empty tree', () => {
   assert.deepEqual({ ...g.rebuildCatalog(ss) }, { total: 0, live: 0, archive: 0 });
   assert.equal(sheet.cells['1,1'], 'Название');
   assert.equal(sheet.cells['2,1'], undefined);
+});
+
+test('catalogCategory: a reading photo names its meter; notes on other files are not shown', () => {
+  const g = loadGas();
+  const photo = o => entry({ section: 'Показания', folder: '2026-11-20', name: '1.jpg', ...o });
+  assert.equal(g.catalogCategory(photo({ note: 'ХВС' })), '📷 Фото показаний (ХВС)');
+  assert.equal(g.catalogCategory(photo({ note: 'Электричество ночь' })), '📷 Фото показаний (Электричество ночь)');
+  assert.equal(g.catalogCategory(photo({ note: '' })), '📷 Фото показаний');
+  assert.equal(g.catalogCategory(photo({ note: undefined })), '📷 Фото показаний');
+  assert.equal(g.catalogCategory(entry({ note: 'что-то своё' })), '📄 ЕПД (квитанция)');
+  assert.equal(g.catalogRow(photo({ note: 'ГВС' }))[1], '📷 Фото показаний (ГВС)');
+});
+
+test('rebuildCatalog shows the meter from the Drive description and fills in missing ones from INBOX_METERS', () => {
+  const root = fakeTree();
+  const day = root.add('Показания').add('2026-11-20');
+  day.put('5188375254861031549.jpg', 100, 'ХВС'); // already described (an app upload)
+  day.put('5188375254861031550.jpg', 100); // no description yet: known from the local labels
+  day.put('IMG_0001.jpg', 100); // no description, no label
+  root.add('ЕПД').add('2026-11-01').put('bill.pdf', 100, 'моя заметка');
+  const { g, ss, sheet } = setup(root);
+  vm.runInContext('var INBOX_METERS = { "Показания/2026-11-20/5188375254861031550.jpg": "ГВС" };', g);
+  g.rebuildCatalog(ss);
+  const categoryOf = title => {
+    for (let r = 2; sheet.cells[r + ',1'] !== undefined; r++) if (sheet.cells[r + ',1'] === title) return sheet.cells[r + ',2'];
+    return undefined;
+  };
+  assert.equal(categoryOf('Показания 20.11.2026 — 5188375254861031549'), '📷 Фото показаний (ХВС)');
+  assert.equal(categoryOf('Показания 20.11.2026 — 5188375254861031550'), '📷 Фото показаний (ГВС)');
+  assert.equal(categoryOf('Показания 20.11.2026 — IMG_0001'), '📷 Фото показаний');
+  assert.equal(categoryOf('ЕПД за ноябрь 2026'), '📄 ЕПД (квитанция)');
+  assert.equal(day.files[1].getDescription(), 'ГВС', 'the description was written to the Drive file');
+  assert.equal(day.files[2].getDescription(), '', 'a photo without a label stays undescribed');
 });
 
 test('isoToDate_ builds the date at noon so a sheet in another time zone still shows the same day', () => {

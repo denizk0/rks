@@ -172,7 +172,7 @@ The invoice ID is the reading date `YYYY-MM-DD`, or the invoice date if there ar
 | «Счета» (invoices) | invoice | readings from/to, per-meter prev/curr/consumption/tariff/amount, heating, hot-water energy, recalculations, adjustment, total, bill months covered, PDF link |
 | «Начисления» (charges) | (invoice, month, article) | the invoice spread over calendar months; source for the report |
 | «Отчёт» (report) | month | SUMIFS over «ЕПД» and «Начисления»: billed vs. tenant vs. owner per article, tenant share %, yearly totals, 2 charts |
-| «Файлы» (files) | Drive file | catalog of every bill, photo and invoice PDF in Drive: title, category, date, month, folder, source (рабочая папка / архив), type, size, modified, «Открыть» and «Скачать» links, file ID. Rewritten from Drive after every save and by «RKS → Обновить список файлов». Never edit it by hand |
+| «Файлы» (files) | Drive file | catalog of every bill, photo and invoice PDF in Drive: title, category (a reading photo names its meter in brackets: «Фото показаний (ХВС)», «(ГВС)», «(Электричество день)», «(Электричество ночь)»; the name is the photo's Drive description, which the app sets on upload, and which the catalog refresh fills in for the history photos from `test/fixtures/photo-labels.json` via `gas/InboxManifest.js`), date, month, folder, source (рабочая папка / архив), type, size, modified, «Открыть» and «Скачать» links, file ID. Rewritten from Drive after every save and by «RKS → Обновить список файлов». Never edit it by hand |
 
 The old hand-kept tab «[Archive] RKS Meters» (named «RKS Meters» until 2026-12-01) is never touched and nothing reads it: its history was imported into the tabs above. It stays as the archive.
 

@@ -24,10 +24,11 @@ var TAB = {
 
 // Water meter serials (used in the Gemini prompt): env('COLD_METER_SERIAL'), env('HOT_METER_SERIAL').
 var METERS = {
-  cold: { label: 'ХВС', article: 'ХВС', unit: 'м³', decimals: 3 },
-  hot: { label: 'ГВС', article: 'ГВС (носитель)', unit: 'м³', decimals: 3 },
-  day: { label: 'Электричество день (T1)', article: 'Электричество день', unit: 'кВт·ч', decimals: 2 },
-  night: { label: 'Электричество ночь (T2)', article: 'Электричество ночь', unit: 'кВт·ч', decimals: 2 },
+  // `short` is the plain name of the meter: the description of its photo in Drive and the «Файлы» category.
+  cold: { label: 'ХВС', short: 'ХВС', article: 'ХВС', unit: 'м³', decimals: 3 },
+  hot: { label: 'ГВС', short: 'ГВС', article: 'ГВС (носитель)', unit: 'м³', decimals: 3 },
+  day: { label: 'Электричество день (T1)', short: 'Электричество день', article: 'Электричество день', unit: 'кВт·ч', decimals: 2 },
+  night: { label: 'Электричество ночь (T2)', short: 'Электричество ночь', article: 'Электричество ночь', unit: 'кВт·ч', decimals: 2 },
 };
 
 // Bills older than this month are reference-only and never enter a new invoice.

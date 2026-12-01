@@ -137,7 +137,9 @@ function saveInvoiceFiles(id, files) {
     var photoFolder = childFolder_(childFolder_(root, 'Показания'), readingsFolderName(r.date));
     var names = photoFileNames(r.photos);
     r.photos.forEach(function (p, i) {
-      putFile_(photoFolder, Utilities.newBlob(Utilities.base64Decode(p.base64), p.mimeType || 'image/jpeg', names[i]));
+      var file = putFile_(photoFolder, Utilities.newBlob(Utilities.base64Decode(p.base64), p.mimeType || 'image/jpeg', names[i]));
+      var note = meterNote(p.meter);
+      if (note) file.setDescription(note); // which meter the photo shows (the file keeps its uploaded name)
     });
     refs.photosUrl = photoFolder.getUrl();
   }

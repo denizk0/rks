@@ -4,7 +4,8 @@
 //   { section: 'ЕПД' | 'Показания' | 'Счета',   top-level folder of RKS (or of RKS/Архив)
 //     folder:  'YYYY-MM-01' | 'YYYY-MM-DD' | <invoice ID>,
 //     source:  'live' | 'archive',               RKS/<section>/… or RKS/Архив/<section>/…
-//     name, id, mime, size (bytes), updated ('yyyy-MM-dd HH:mm'), url (view link) }
+//     name, id, mime, size (bytes), updated ('yyyy-MM-dd HH:mm'), url (view link),
+//     note: the Drive description; for a reading photo the meter it shows («ХВС», «ГВС», «Электричество день» …) }
 //
 // Fallback rule: a file is looked up in the live folder first, and only if it is not there in the archive
 // (same section, same dated folder, same file name). So the catalog links to the live copy when there is one.
@@ -65,6 +66,16 @@ function catalogTitle(entry) {
   return entry.name;
 }
 
+/**
+ * Category of one file. A reading photo says which meter it shows, taken from `entry.note` (the Drive description):
+ * «📷 Фото показаний (ХВС)». Notes on files of other sections are not shown.
+ */
+function catalogCategory(entry) {
+  var meta = CATALOG_SECTIONS.filter(function (s) { return s.section === entry.section; })[0];
+  var base = meta ? meta.category : entry.section;
+  return entry.section === 'Показания' && entry.note ? base + ' (' + entry.note + ')' : base;
+}
+
 /** Excel/Sheets formula for a clickable cell. Text and URL are escaped for a double-quoted string. */
 function hyperlinkFormula_(url, text) {
   var q = function (s) { return String(s).replace(/"/g, '""'); };
@@ -81,7 +92,7 @@ function catalogRow(entry) {
   var path = [entry.source === 'archive' ? 'Архив' : '', entry.section, entry.folder].filter(String).join('/');
   return [
     catalogTitle(entry),
-    meta ? meta.category : entry.section,
+    catalogCategory(entry),
     date,
     date ? monthOf(date) : '',
     path,

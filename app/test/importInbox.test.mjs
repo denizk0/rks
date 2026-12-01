@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadGas } from './gas-context.mjs';
-import { inboxManifestSource, datedFiles } from '../tools/make-inbox-manifest.mjs';
+import { inboxManifestSource, datedFiles, meterLabels } from '../tools/make-inbox-manifest.mjs';
 
 function folder(name) {
   return {
@@ -81,6 +81,24 @@ test('inboxManifestSource lists dated folders and file sizes per Drive section',
     });
     assert.ok(source.includes('var INBOX_MANIFEST = '));
     assert.deepEqual(datedFiles(path.join(dir, 'missing')), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('meterLabels maps the labelled photo sets to meter names, only for photos that are in the inbox', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'labels-'));
+  try {
+    const labels = path.join(dir, 'labels.json');
+    fs.writeFileSync(labels, JSON.stringify([{ set: '2026-11-20', files: {
+      '2026-11-20/a.jpg': ['cold', 1], '2026-11-20/b.jpg': ['hot', 2], '2026-11-20/c.jpg': ['day', 3], '2026-11-20/d.jpg': ['night', 4],
+      '2026-11-20/not-in-inbox.jpg': ['cold', 5], '2026-10-19/a.jpg': ['cold', 6], '2026-11-20/e.jpg': ['gas', 7] } }]));
+    const data = { 'Показания': { '2026-11-20': { 'a.jpg': 1, 'b.jpg': 1, 'c.jpg': 1, 'd.jpg': 1, 'e.jpg': 1 } } };
+    assert.deepEqual(meterLabels(data, labels), {
+      'Показания/2026-11-20/a.jpg': 'ХВС', 'Показания/2026-11-20/b.jpg': 'ГВС',
+      'Показания/2026-11-20/c.jpg': 'Электричество день', 'Показания/2026-11-20/d.jpg': 'Электричество ночь',
+    });
+    assert.deepEqual(meterLabels(data, path.join(dir, 'missing.json')), {});
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

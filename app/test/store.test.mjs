@@ -13,7 +13,12 @@ function fakeDrive({ sheetParent = null, existingRks = false } = {}) {
       getId() { return this.id; }, getName() { return this.name; }, getUrl() { return 'https://drive/' + this.id; },
       getFoldersByName(nm) { const hit = this.folders.filter(x => x.name === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
       createFolder(nm) { return mkFolder(nm, this); },
-      createFile(blob) { const file = { getUrl: () => 'https://drive/file/' + (++n), getName: () => blob.getName(), blob }; this.files.push(file); return file; },
+      createFile(blob) {
+        const file = { getUrl: () => 'https://drive/file/' + (++n), getName: () => blob.getName(), blob, description: '',
+          getDescription() { return this.description; }, setDescription(d) { this.description = d; } };
+        this.files.push(file);
+        return file;
+      },
       getFilesByName(nm) { const hit = this.files.filter(x => x.getName() === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
     };
     folders.set(f.id, f);
@@ -108,6 +113,8 @@ test('saveInvoiceFiles puts bill, photos and PDF into their own dated folders', 
   assert.deepEqual(fileNames(find(rks, 'Показания', '2026-11-20')),
     ['5188375254861031549.jpg', 'IMG_0042.jpg', '5188375254861031551.jpg', 'IMG_0042 (2).jpg'],
     'photos keep the names they were uploaded with; a repeated name gets « (2)»');
+  assert.deepEqual([...find(rks, 'Показания', '2026-11-20').files.map(f => f.getDescription())],
+    ['ХВС', 'ГВС', 'Электричество день', 'Электричество ночь'], 'each photo says which meter it shows');
   assert.equal(find(rks, 'Архив'), undefined, 'the app never writes to the archive');
   assert.ok(out.pdfUrl && out.folderUrl && out.billFileUrl && out.photosUrl);
 });
@@ -161,6 +168,17 @@ test('photoFileNames keeps uploaded names; a missing name is «Фото N», a r
   ]);
   assert.equal([...n].join('|'),
     'IMG_0001.jpg|IMG_0001 (2).jpg|img_0001 (3).JPG|Фото 4.jpg|Фото 5.png|abc.jpg|no-extension.png|Фото 8.jpg');
+});
+
+test('meterNote names the meter; a photo of an unknown meter gets no description', () => {
+  const g = loadGas();
+  assert.deepEqual(['cold', 'hot', 'day', 'night', 'unknown', undefined].map(k => g.meterNote(k)),
+    ['ХВС', 'ГВС', 'Электричество день', 'Электричество ночь', '', '']);
+  const { g: g2, d } = setup();
+  g2.saveInvoiceFiles('2026-11-20', { bill: null, pdf: { getName: () => 'a.pdf' },
+    readings: { date: '2026-11-20', photos: [{ base64: 'a', name: 'IMG_1.jpg', meter: 'unknown' }, { base64: 'b', name: 'IMG_2.jpg' }] } });
+  const rks = d.top.folders.find(f => f.name === 'RKS');
+  assert.deepEqual([...find(rks, 'Показания', '2026-11-20').files.map(f => f.getDescription())], ['', '']);
 });
 
 test('billFolderName / readingsFolderName follow the inbox conventions', () => {
