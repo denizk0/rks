@@ -14,7 +14,7 @@ test('everything in place: no errors', () => {
 test('no wizard deployment yet: says how to create it', () => {
   const errors = betaPreflight({ ...env, WIZARD_DEPLOYMENT_ID: '' }, files);
   assert.equal(errors.length, 1);
-  assert.ok(errors[0].includes('clasp create-deployment -d "RKS мастер (бета)"'));
+  assert.ok(errors[0].includes('clasp create-deployment -d "RKS помощник (бета)"'));
 });
 
 test('a malformed ID is refused', () => {

@@ -23,7 +23,7 @@ export function betaPreflight(env, existingFiles) {
   const id = env.WIZARD_DEPLOYMENT_ID;
   if (!id) {
     return ['WIZARD_DEPLOYMENT_ID is empty in .env — create the beta deployment once with '
-      + '`clasp create-deployment -d "RKS мастер (бета)"` and put its ID (AKfycb…) there'];
+      + '`clasp create-deployment -d "RKS помощник (бета)"` and put its ID (AKfycb…) there'];
   }
   if (!/^[\w-]+$/.test(id)) return ['WIZARD_DEPLOYMENT_ID in .env does not look like a deployment ID (AKfycb…)'];
   if (id === env.WEBAPP_DEPLOYMENT_ID) {

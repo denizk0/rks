@@ -8,7 +8,7 @@ const items = () => [...g.MENU_ITEMS];
 
 test('every menu item has a title, an explanation, a result description and a handler function', () => {
   assert.deepEqual(items().map(i => i.title),
-    ['Открыть приложение', 'Открыть новую версию (мастер)', 'Перестроить отчёт', 'Самопроверка отчёта', 'Обновить список файлов']);
+    ['Открыть приложение', 'Открыть новую версию (помощник)', 'Перестроить отчёт', 'Самопроверка отчёта', 'Обновить список файлов']);
   for (const item of [...items(), g.MENU_HELP_ITEM]) {
     assert.ok(item.what.length > 40, item.title + ': what');
     assert.ok(item.result.length > 10, item.title + ': result');
@@ -28,7 +28,7 @@ test('onOpen builds the menu from the same list, then a separator and the help i
   g.onOpen();
   assert.deepEqual(calls.map(c => c.join('|')), [
     'menu|RKS',
-    'item|Открыть приложение|menuOpenApp', 'item|Открыть новую версию (мастер)|menuOpenWizard',
+    'item|Открыть приложение|menuOpenApp', 'item|Открыть новую версию (помощник)|menuOpenWizard',
     'item|Перестроить отчёт|menuRebuildReport',
     'item|Самопроверка отчёта|menuSelfCheck', 'item|Обновить список файлов|menuRebuildCatalog',
     'separator', 'item|Справка по меню|menuHelp', 'added']);

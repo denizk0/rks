@@ -1,6 +1,8 @@
 // How the wizard is reached: doGet picks the page, the RKS menu item links to the beta deployment.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { loadGas, TEST_ENV } from './gas-context.mjs';
 
 function servedPage(e) {
@@ -46,7 +48,14 @@ test('menuOpenWizard shows the dialog titled with the item and the beta link', (
   g.HtmlService = { createHtmlOutput: html => Object.assign(out(), { html }) };
   g.SpreadsheetApp = { getUi: () => ({ showModalDialog: (o, title) => shown.push({ html: o.html, title }) }) };
   g.menuOpenWizard();
-  assert.equal(shown[0].title, 'Открыть новую версию (мастер)');
+  assert.equal(shown[0].title, 'Открыть новую версию (помощник)');
   assert.ok(shown[0].html.includes('https://script.google.com/macros/s/BETA1/exec?ui=wizard'));
   assert.ok(shown[0].html.includes('Открыть приложение'), 'explains the old version is still there');
+});
+
+test("people read «помощник», never «мастер» (the owner's word for the new version)", () => {
+  for (const f of ['MenuInfo.js', 'Menu.js', 'Api.js', 'Wizard.html', 'WizardClient.html']) {
+    const text = fs.readFileSync(path.resolve(import.meta.dirname, '../gas', f), 'utf8');
+    assert.ok(!/мастер/i.test(text), f + ' says «мастер»');
+  }
 });

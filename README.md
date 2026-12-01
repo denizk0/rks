@@ -465,7 +465,7 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 | Item | What it does |
 |---|---|
 | Открыть приложение | link to the web app (the old page, the default) |
-| Открыть новую версию (мастер) | link to the wizard on its beta deployment; «ещё не выпущена» while `WIZARD_DEPLOYMENT_ID` is not set |
+| Открыть новую версию (помощник) | link to the wizard on its beta deployment; «ещё не выпущена» while `WIZARD_DEPLOYMENT_ID` is not set |
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
 | Обновить список файлов | rewrite the «Файлы» tab from Drive (also done after every save) |
@@ -507,7 +507,7 @@ wizard is a real one**.
 
 **Where it lives.** The wizard has its own web app deployment, `<WIZARD_DEPLOYMENT_ID>`, so the main link
 (`<WEBAPP_DEPLOYMENT_ID>`), «RKS → Открыть приложение» and the welcome window keep serving the old page. The wizard is
-opened with «RKS → Открыть новую версию (мастер)».
+opened with «RKS → Открыть новую версию (помощник)».
 
 | Command | Moves |
 |---|---|
@@ -522,9 +522,9 @@ generated files would delete them in Apps Script, so `deploy:beta` stops if `gas
 
 ```powershell
 cd app
-clasp create-deployment -d "RKS мастер (бета)"   # prints AKfycb… → WIZARD_DEPLOYMENT_ID in ../.env
+clasp create-deployment -d "RKS помощник (бета)"   # prints AKfycb… → WIZARD_DEPLOYMENT_ID in ../.env
 npm run history; npm run inbox; npm test
-npm run deploy:beta -- "мастер: первая версия"
+npm run deploy:beta -- "помощник: первая версия"
 ```
 
 After merging the wizard into `main`, ship both when the shared code changes: `npm run deploy` and `npm run deploy:beta`.
@@ -533,7 +533,7 @@ After merging the wizard into `main`, ship both when the shared code changes: `n
 accounts use it is a separate security decision: whoever can open the link can write to the sheet and Drive.
 
 **Making it the default (later, the owner's call).** `doGet` serves `Wizard` without the parameter, `npm run deploy`,
-remove the menu item «Открыть новую версию (мастер)», then delete `Index.html` / `Client.html` and move the helpers
+remove the menu item «Открыть новую версию (помощник)», then delete `Index.html` / `Client.html` and move the helpers
 shared with `WizardClient.html` into one place.
 
 ---
@@ -549,7 +549,7 @@ All deployment-specific identifiers live here and nowhere in the tracked code or
 | `SPREADSHEET_ID` | `Env.js` → `openBook()`; `.clasp.json` `parentId` | the Google Sheet |
 | `SCRIPT_ID` | `.clasp.json` `scriptId` | the Apps Script project bound to the sheet |
 | `WEBAPP_DEPLOYMENT_ID` | `Env.js` → menu link; `npm run deploy` | the web app deployment (`AKfycb…`) |
-| `WIZARD_DEPLOYMENT_ID` | `Env.js` → «Открыть новую версию (мастер)»; `npm run deploy:beta` | the wizard's own (beta) deployment; optional |
+| `WIZARD_DEPLOYMENT_ID` | `Env.js` → «Открыть новую версию (помощник)»; `npm run deploy:beta` | the wizard's own (beta) deployment; optional |
 | `COLD_METER_SERIAL`, `HOT_METER_SERIAL` | `Env.js` → Gemini prompt | water meter serial numbers |
 | `GEMINI_API_KEY`, `MODEL_NAME` | `npm run secrets`, `npm run eval` | never copied into `Env.js` |
 | `POWER_METER_SERIAL`, `EPD_ACCOUNT_NUMBER` | nothing (reference only) | electricity meter serial, EPD personal account |
