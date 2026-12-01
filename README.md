@@ -76,7 +76,8 @@ rks/
     │   ├── Gemini.js           #   UrlFetchApp → Gemini generateContent
     │   ├── Pdf.js              #   invoice HTML → PDF
     │   ├── Settings.js         #   Script Properties (key, model, invoice footer)
-    │   ├── Menu.js             #   «RKS» spreadsheet menu
+    │   ├── Menu.js             #   «RKS» spreadsheet menu: runs each item and shows «what it does / result»
+    │   ├── MenuInfo.js         #   menu texts (what each item does) and the result dialogs (pure)
     │   ├── History.js          #   one-time `importHistory` (run from the editor)
     │   │   ── web page ──
     │   ├── Index.html          #   page markup (3 steps, past invoices, settings)
@@ -458,6 +459,9 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
 | Обновить список файлов | rewrite the «Файлы» tab from Drive (also done after every save) |
+| Справка по меню | one window that explains every item and what you will see after it ran |
+
+Every item ends with a dialog in Russian that has two parts: «Что делает этот пункт» (the explanation) and «Результат» (what happened this time: counts and period, «Расхождений нет» or the list of differences, or «Не получилось» with the reason). The slow items («Перестроить отчёт», «Обновить список файлов») also show a toast while they work. The explanations and the wording of the results are in `app/gas/MenuInfo.js` (`MENU_ITEMS`), and `onOpen` builds the menu from the same list, so a new item gets its explanation by being added there.
 
 The one-time setup and check functions have no menu item. Open *Extensions → Apps Script*, pick the function in the list at the top and press *Run*:
 

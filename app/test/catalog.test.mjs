@@ -152,7 +152,8 @@ test('rebuildCatalog lists live files and falls back to the archive for what is 
 
   const { g, ss, sheet } = setup(root);
   const r = g.rebuildCatalog(ss);
-  assert.deepEqual({ ...r }, { total: 5, live: 3, archive: 2 });
+  assert.deepEqual({ ...r, bySection: { ...r.bySection } },
+    { total: 5, live: 3, archive: 2, bySection: { 'Счета': 1, 'ЕПД': 2, 'Показания': 2 } });
 
   const cell = (row, col) => sheet.cells[row + ',' + col];
   assert.equal(sheet.cleared, 1);
@@ -179,7 +180,9 @@ test('rebuildCatalog lists live files and falls back to the archive for what is 
 test('rebuildCatalog works with no archive folder and an empty tree', () => {
   const root = fakeTree();
   const { g, ss, sheet } = setup(root);
-  assert.deepEqual({ ...g.rebuildCatalog(ss) }, { total: 0, live: 0, archive: 0 });
+  const r = g.rebuildCatalog(ss);
+  assert.deepEqual({ ...r, bySection: { ...r.bySection } },
+    { total: 0, live: 0, archive: 0, bySection: { 'Счета': 0, 'ЕПД': 0, 'Показания': 0 } });
   assert.equal(sheet.cells['1,1'], 'Название');
   assert.equal(sheet.cells['2,1'], undefined);
 });

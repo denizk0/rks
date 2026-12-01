@@ -1,41 +1,72 @@
-// Spreadsheet menu (Apps Script only). Day-to-day items only. The one-time setup and check functions below
-// (importHistory in History.js, menuOrganizeDrive, menuVerifyInbox) have no menu item: pick them in the
-// Apps Script editor's function list and press Run. See README «Setup from scratch».
+// Spreadsheet menu (Apps Script only). Day-to-day items only; their names, explanations and result texts live in
+// MenuInfo.js (MENU_ITEMS). The one-time setup and check functions at the bottom (importHistory in History.js,
+// menuOrganizeDrive, menuVerifyInbox) have no menu item: pick them in the Apps Script editor's function list and
+// press Run. See README «Setup from scratch».
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('RKS')
-    .addItem('Открыть приложение', 'menuOpenApp')
-    .addItem('Перестроить отчёт', 'menuRebuildReport')
-    .addItem('Самопроверка отчёта', 'menuSelfCheck')
-    .addItem('Обновить список файлов', 'menuRebuildCatalog')
-    .addToUi();
+  var menu = SpreadsheetApp.getUi().createMenu('RKS');
+  MENU_ITEMS.forEach(function (item) { menu.addItem(item.title, item.fn); });
+  menu.addSeparator().addItem(MENU_HELP_ITEM.title, MENU_HELP_ITEM.fn).addToUi();
+}
+
+function menuInfo_(fn) {
+  return MENU_ITEMS.filter(function (item) { return item.fn === fn; })[0];
+}
+
+/** Dialog after a menu item ran: what the item does («Что делает этот пункт») and what came out («Результат»). */
+function showMenuDialog_(info, outcome) {
+  var html = HtmlService.createHtmlOutput(menuDialogHtml(info, outcome)).setWidth(560).setHeight(menuDialogHeight(info, outcome));
+  SpreadsheetApp.getUi().showModalDialog(html, info.title);
+}
+
+/** Runs `work` (returns {ok, lines, link?}); a failure becomes a «Не получилось» result instead of a bare error. */
+function runMenuItem_(fn, work) {
+  var outcome;
+  try {
+    outcome = work();
+  } catch (e) {
+    outcome = { ok: false, lines: ['Ошибка: ' + e.message] };
+  }
+  showMenuDialog_(menuInfo_(fn), outcome);
+}
+
+function reportMonthsNow_(ss) {
+  return reportMonths_(readRows_(ss, 'bills'), readRows_(ss, 'charges'));
 }
 
 function menuOpenApp() {
-  var url = webAppUrl();
-  var html = HtmlService.createHtmlOutput(
-    '<div style="font-family:Arial;font-size:14px">'
-    + '<p><a href="' + url + '" target="_blank" onclick="setTimeout(function(){google.script.host.close()},500)">'
-    + 'Открыть приложение RKS</a></p>'
-    + '<p style="color:#666;font-size:12px;word-break:break-all">' + url + '</p></div>')
-    .setWidth(420).setHeight(140);
-  SpreadsheetApp.getUi().showModalDialog(html, 'RKS');
+  runMenuItem_('menuOpenApp', function () {
+    return { ok: true, lines: ['Ссылка на приложение готова.'], link: { url: webAppUrl(), text: 'Открыть приложение RKS' } };
+  });
 }
 
 function menuRebuildReport() {
-  rebuildReport(openBook());
-  SpreadsheetApp.getUi().alert('Отчёт перестроен.');
+  runMenuItem_('menuRebuildReport', function () {
+    var ss = openBook();
+    ss.toast('Строю отчёт…', 'Перестроить отчёт', 20);
+    rebuildReport(ss);
+    return rebuildReportOutcome(reportMonthsNow_(ss));
+  });
 }
 
 function menuSelfCheck() {
-  var issues = reportSelfCheck(openBook());
-  SpreadsheetApp.getUi().alert(issues.length ? 'Расхождения:\n' + issues.join('\n') : 'Расхождений нет.');
+  runMenuItem_('menuSelfCheck', function () {
+    var ss = openBook();
+    return selfCheckOutcome(reportSelfCheck(ss), reportMonthsNow_(ss));
+  });
 }
 
 function menuRebuildCatalog() {
-  var r = rebuildCatalog(openBook());
-  SpreadsheetApp.getUi().alert('Список файлов обновлён (вкладка «' + CATALOG_TAB + '»): всего ' + r.total
-    + (r.archive ? ', из них только в архиве ' + r.archive : '') + '.');
+  runMenuItem_('menuRebuildCatalog', function () {
+    var ss = openBook();
+    ss.toast('Читаю папку RKS и обновляю вкладку «Файлы»… это может занять до минуты.', 'Обновить список файлов', 60);
+    return rebuildCatalogOutcome(rebuildCatalog(ss));
+  });
+}
+
+function menuHelp() {
+  var html = HtmlService.createHtmlOutput(menuHelpHtml()).setWidth(620).setHeight(560);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Справка по меню RKS');
 }
 
 // ---- One-time setup / checks, run from the Apps Script editor (no menu item) ----
