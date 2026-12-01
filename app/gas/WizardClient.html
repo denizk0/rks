@@ -83,7 +83,7 @@ function showStep(n) {
   app.step = n;
   [1, 2, 3].forEach(i => {
     $('step-' + i).hidden = i !== n;
-    $('tab-' + i).className = i === n ? 'current' : (i < n ? 'done' : '');
+    $('tab-' + i).className = i === n ? 'current' : (i < n ? 'passed' : '');
     $('go-' + i).disabled = i >= n || app.saved;
   });
   window.scrollTo(0, 0);

@@ -61,3 +61,15 @@ test('past invoices and settings start collapsed', () => {
 test('pdf.js is the same pinned version as the old page and the Node tests', () => {
   assert.ok(script.includes('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs'));
 });
+
+test('step-state classes of the stepper are styled only inside .stepper', () => {
+  // A global rule for the same class name (e.g. the «done» box after saving) would also frame the step tab.
+  const m = /\$\('tab-' \+ i\)\.className = i === n \? '(\w+)' : \(i < n \? '(\w+)'/.exec(script);
+  assert.ok(m, 'showStep sets the tab class');
+  const css = read('WizardStyles.html');
+  for (const cls of [m[1], m[2]]) {
+    const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap(r => r[1].split(','))
+      .map(s => s.trim()).filter(s => s.split(/[\s>+~]+/).some(part => part.split('.').slice(1).some(c => c.split(/[:#[]/)[0] === cls)));
+    for (const s of selectors) assert.ok(s.startsWith('.stepper'), `«${s}» styles .${cls} outside the stepper`);
+  }
+});
