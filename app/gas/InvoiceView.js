@@ -15,6 +15,25 @@ function monthsOfPeriod_(from, to) {
   return Math.max(1, monthDiff(monthOf(from), monthOf(to)));
 }
 
+/**
+ * Rows of the bill table, {label, amountText, month?}. When the same label comes up for more than one month
+ * (heating of two EPD months, the same recalculation in two months…), every row of that label gets the month
+ * in front, «Ноябрь 2026: Отопление», so the rows can be told apart. Unique labels stay as they are.
+ * The result has only {label, amountText}.
+ */
+function prefixRepeatedLabels_(rows) {
+  var monthsOf = {};
+  rows.forEach(function (r) {
+    var list = monthsOf[r.label] || (monthsOf[r.label] = []);
+    if (r.month && list.indexOf(r.month) < 0) list.push(r.month);
+  });
+  return rows.map(function (r) {
+    if (!r.month || monthsOf[r.label].length < 2) return { label: r.label, amountText: r.amountText };
+    var name = monthNameRu(r.month);
+    return { label: name.charAt(0).toUpperCase() + name.slice(1) + ': ' + r.label, amountText: r.amountText };
+  });
+}
+
 function invoiceView(invoice, prev, footer) {
   var prevMonths = prev ? monthsOfPeriod_(prev.from, prev.to) : 1;
   var meterRows = invoice.meterLines.map(function (l) {
@@ -38,15 +57,16 @@ function invoiceView(invoice, prev, footer) {
   });
 
   var billRows = invoice.billLines.map(function (l) {
-    return { label: INVOICE_BILL_LABELS[l.article] || l.article, amountText: formatMoney(l.amount) };
+    return { label: INVOICE_BILL_LABELS[l.article] || l.article, amountText: formatMoney(l.amount), month: l.month };
   });
   invoice.recalcLines.forEach(function (r) {
     if (!r.included) return;
-    billRows.push({ label: 'Перерасчёт: ' + r.service + (r.reason ? ' (' + r.reason + ')' : ''), amountText: formatMoney(r.amount) });
+    billRows.push({ label: 'Перерасчёт: ' + r.service + (r.reason ? ' (' + r.reason + ')' : ''), amountText: formatMoney(r.amount), month: r.month });
   });
   (invoice.extraLines || []).forEach(function (x) {
-    billRows.push({ label: x.label, amountText: formatMoney(x.amount) });
+    billRows.push({ label: x.label, amountText: formatMoney(x.amount), month: x.month });
   });
+  billRows = prefixRepeatedLabels_(billRows);
   var monthKeys = invoice.billMonths.length ? invoice.billMonths : [];
   if (!monthKeys.length) {
     invoice.billLines.concat(invoice.recalcLines).forEach(function (l) { if (monthKeys.indexOf(l.month) < 0) monthKeys.push(l.month); });
@@ -151,7 +171,7 @@ function invoiceFromRecords(s, charges) {
     return { key: c.month + '|' + (c.note || ''), month: c.month, service: c.note || 'перерасчёт', reason: '', amount: c.amount, included: true };
   });
   var extraLines = of('Штраф за поверку').map(function (c) {
-    return { label: 'Повышающий коэффициент (просроченная поверка)', amount: c.amount };
+    return { label: 'Повышающий коэффициент (просроченная поверка)', amount: c.amount, month: c.month };
   });
   var adjNote = of('Корректировка').map(function (c) { return c.note; }).filter(String)[0];
   return {

@@ -94,7 +94,7 @@ test('a historical invoice is rebuilt from sheet rows with its original total', 
     { month: '2026-02', article: 'ГВС (энергия)', amount: 444.8 },
   ]);
   assert.deepEqual(plain(inv.recalcLines.map(r => [r.month, r.amount, r.included])), [['2026-02', 524.58, true]]);
-  assert.deepEqual(plain(inv.extraLines), [{ label: 'Повышающий коэффициент (просроченная поверка)', amount: 480.72 }]);
+  assert.deepEqual(plain(inv.extraLines), [{ label: 'Повышающий коэффициент (просроченная поверка)', amount: 480.72, month: '2026-02' }]);
   assert.deepEqual(plain(inv.adjustment), { description: 'Корректировка', amount: 395.71 });
   const v = g.invoiceView(inv, summaryOf('2026-02-21'), '');
   assert.equal(v.totalText, '5 353,94 ₽');
@@ -108,7 +108,11 @@ test('a summer quarterly invoice lists hot-water energy and recalculations per m
   assert.deepEqual(plain(inv.billLines.map(l => l.month)), ['2026-06', '2026-07', '2026-08']);
   assert.deepEqual(plain(inv.recalcLines.map(l => l.month)), ['2026-05', '2026-06', '2026-07', '2026-08']);
   assert.equal(inv.total, 10678.46);
-  assert.equal(g.invoiceView(inv, null, '').totalText, '10 678,46 ₽');
+  const monthly = g.invoiceView(inv, null, '');
+  assert.deepEqual([...monthly.billRows.slice(0, 3).map(r => r.label)],
+    ['Июнь 2026: Горячая вода — подогрев', 'Июль 2026: Горячая вода — подогрев', 'Август 2026: Горячая вода — подогрев']);
+  assert.ok(monthly.billRows.slice(3).every(r => /^(Май|Июнь|Июль|Август) 2026: Перерасчёт/.test(r.label)));
+  assert.equal(g.invoiceView(inv, null, '').totalText,'10 678,46 ₽');
 });
 
 const allSummaries = history.invoices.map(g.rowToInvoiceSummary);
