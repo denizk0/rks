@@ -4,7 +4,7 @@ outbox/
 .idea/
 app/node_modules/
 app/gas/HistoryData.js
-app/gas/ArchiveFolders.js
+app/gas/InboxManifest.js
 app/gas/Secrets.js
 # generated from .env by app/tools/make-env.mjs
 app/gas/Env.js

@@ -1,0 +1,87 @@
+// Check of the live Drive folders against the local inbox, and the inbox manifest tool.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadGas } from './gas-context.mjs';
+import { inboxManifestSource, datedFiles } from '../tools/make-inbox-manifest.mjs';
+
+function folder(name) {
+  return {
+    name, folders: [], files: [],
+    getName() { return this.name; },
+    getFoldersByName(nm) { const hit = this.folders.filter(x => x.name === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
+    getFilesByName(nm) { const hit = this.files.filter(x => x.getName() === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
+    add(nm) { const c = folder(nm); this.folders.push(c); return c; },
+    put(nm, size) { this.files.push({ getName: () => nm, getSize: () => size }); return this; },
+  };
+}
+
+const MANIFEST = {
+  'ЕПД': { '2025-11-01': { 'ЕПД Мск_long (12).pdf': 1000 } },
+  'Показания': { '2025-08-18': { 'a.jpg': 10, 'b.jpg': 20 } },
+  'Счета': {},
+};
+
+function setup(manifest = MANIFEST) {
+  const root = folder('RKS');
+  const g = loadGas();
+  g.rksRootFolder_ = () => root;
+  if (manifest) vm.runInContext('var INBOX_MANIFEST = ' + JSON.stringify(manifest) + ';', g);
+  return { g, root };
+}
+
+function fillLive(root, { aSize = 10, withB = true } = {}) {
+  root.add('ЕПД').add('2025-11-01').put('ЕПД Мск_long (12).pdf', 1000);
+  const ph = root.add('Показания').add('2025-08-18').put('a.jpg', aSize);
+  if (withB) ph.put('b.jpg', 20);
+}
+
+test('verifyInbox: every local file is in the live folder with the same name and size', () => {
+  const { g, root } = setup();
+  fillLive(root);
+  const r = g.verifyInbox();
+  assert.equal(r.checked, 3);
+  assert.equal(r.missing.length, 0);
+  assert.equal(r.mismatched.length, 0);
+});
+
+test('verifyInbox reports a missing file, a missing folder and a different size', () => {
+  const { g, root } = setup({ ...MANIFEST, 'Показания': { '2025-08-18': { 'a.jpg': 10, 'b.jpg': 20, 'c.jpg': 30 }, '2025-09-18': { 'd.jpg': 5 } } });
+  fillLive(root, { aSize: 11 }); // a.jpg is 11 bytes in Drive, 10 locally
+  const r = g.verifyInbox();
+  assert.deepEqual([...r.mismatched], ['Показания/2025-08-18/a.jpg']);
+  assert.deepEqual([...r.missing], ['Показания/2025-08-18/c.jpg', 'Показания/2025-09-18/d.jpg']);
+  assert.equal(r.checked, 5);
+});
+
+test('verifyInbox with an empty Drive lists everything as missing; without a manifest it checks nothing', () => {
+  const empty = setup();
+  assert.equal(empty.g.verifyInbox().missing.length, 3);
+  const none = setup(null);
+  assert.equal(none.g.verifyInbox().checked, 0);
+});
+
+test('inboxManifestSource lists dated folders and file sizes per Drive section', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'bills', '2025-11-01'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'bills', '2025-11-01', 'ЕПД Мск_long (12).pdf'), Buffer.alloc(1234));
+    fs.mkdirSync(path.join(dir, 'bills', 'not-a-date'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'readings', '2025-08-18'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'readings', '2025-08-18', '1.jpg'), Buffer.alloc(5));
+    fs.mkdirSync(path.join(dir, 'invoices'), { recursive: true });
+    const { data, source } = inboxManifestSource(dir);
+    assert.deepEqual(data, {
+      'ЕПД': { '2025-11-01': { 'ЕПД Мск_long (12).pdf': 1234 } },
+      'Показания': { '2025-08-18': { '1.jpg': 5 } },
+      'Счета': {},
+    });
+    assert.ok(source.includes('var INBOX_MANIFEST = '));
+    assert.deepEqual(datedFiles(path.join(dir, 'missing')), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
