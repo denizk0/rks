@@ -21,6 +21,14 @@ function photoExt_(mimeType) {
   return 'jpg';
 }
 
+/**
+ * What a reading photo shows, as plain text: «ХВС», «ГВС», «Электричество день», «Электричество ночь».
+ * Stored as the Drive description of the photo (its name is whatever it was uploaded as); '' if the meter is unknown.
+ */
+function meterNote(meterKey) {
+  return meterKey && METERS[meterKey] ? METERS[meterKey].short : '';
+}
+
 /** A file name Drive accepts: no path separators or control characters, no edge spaces. */
 function safeFileName_(name) {
   return String(name === null || name === undefined ? '' : name).replace(/[\\/\u0000-\u001f]/g, '').trim();
