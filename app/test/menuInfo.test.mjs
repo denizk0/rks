@@ -8,13 +8,13 @@ const items = () => [...g.MENU_ITEMS];
 
 test('every menu item has a title, an explanation, a result description and a handler function', () => {
   assert.deepEqual(items().map(i => i.title),
-    ['Открыть приложение', 'Перестроить отчёт', 'Самопроверка отчёта', 'Обновить список файлов']);
+    ['Открыть приложение', 'Открыть новую версию (мастер)', 'Перестроить отчёт', 'Самопроверка отчёта', 'Обновить список файлов']);
   for (const item of [...items(), g.MENU_HELP_ITEM]) {
     assert.ok(item.what.length > 40, item.title + ': what');
     assert.ok(item.result.length > 10, item.title + ': result');
     assert.equal(typeof g[item.fn], 'function', item.title + ': ' + item.fn);
   }
-  assert.equal(new Set([...items(), g.MENU_HELP_ITEM].map(i => i.fn)).size, 5);
+  assert.equal(new Set([...items(), g.MENU_HELP_ITEM].map(i => i.fn)).size, 6);
 });
 
 test('onOpen builds the menu from the same list, then a separator and the help item', () => {
@@ -28,13 +28,14 @@ test('onOpen builds the menu from the same list, then a separator and the help i
   g.onOpen();
   assert.deepEqual(calls.map(c => c.join('|')), [
     'menu|RKS',
-    'item|Открыть приложение|menuOpenApp', 'item|Перестроить отчёт|menuRebuildReport',
+    'item|Открыть приложение|menuOpenApp', 'item|Открыть новую версию (мастер)|menuOpenWizard',
+    'item|Перестроить отчёт|menuRebuildReport',
     'item|Самопроверка отчёта|menuSelfCheck', 'item|Обновить список файлов|menuRebuildCatalog',
     'separator', 'item|Справка по меню|menuHelp', 'added']);
 });
 
 test('menuDialogHtml shows the explanation and the result; text is escaped', () => {
-  const info = g.MENU_ITEMS[1];
+  const info = g.MENU_ITEMS[2];
   const html = g.menuDialogHtml(info, { ok: true, lines: ['Готово <b>2</b> & всё'] });
   assert.ok(!html.includes('<h3'), 'the window title names the item, the body does not repeat it');
   assert.ok(html.includes('Что делает этот пункт'));

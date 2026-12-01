@@ -10,8 +10,9 @@ import { readEnv } from './gemini-eval.mjs';
 const APP = path.resolve(import.meta.dirname, '..');
 export const ENV_FILE = path.resolve(APP, '../.env');
 
-// Keys copied into gas/Env.js. WEBAPP_DEPLOYMENT_ID may be empty until the first `clasp create-deployment`.
-export const GAS_KEYS = ['SPREADSHEET_ID', 'WEBAPP_DEPLOYMENT_ID', 'COLD_METER_SERIAL', 'HOT_METER_SERIAL'];
+// Keys copied into gas/Env.js. WEBAPP_DEPLOYMENT_ID may be empty until the first `clasp create-deployment`;
+// WIZARD_DEPLOYMENT_ID (the wizard's beta deployment, `npm run deploy:beta`) is optional.
+export const GAS_KEYS = ['SPREADSHEET_ID', 'WEBAPP_DEPLOYMENT_ID', 'WIZARD_DEPLOYMENT_ID', 'COLD_METER_SERIAL', 'HOT_METER_SERIAL'];
 export const REQUIRED = ['SPREADSHEET_ID', 'SCRIPT_ID', 'COLD_METER_SERIAL', 'HOT_METER_SERIAL'];
 
 /** Pure: env object -> file contents, or the list of missing keys. */

@@ -72,6 +72,10 @@ function menuOpenApp() {
   });
 }
 
+function menuOpenWizard() {
+  runMenuItem_('menuOpenWizard', function () { return openWizardOutcome(wizardUrl()); });
+}
+
 function menuRebuildReport() {
   runMenuItem_('menuRebuildReport', function () {
     var ss = openBook();

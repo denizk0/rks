@@ -5,7 +5,7 @@ import { loadGas, TEST_ENV } from './gas-context.mjs';
 import { renderEnvFiles, GAS_KEYS } from '../tools/make-env.mjs';
 
 const full = {
-  SPREADSHEET_ID: 'sheet-1', SCRIPT_ID: 'script-1', WEBAPP_DEPLOYMENT_ID: 'AKfycb-dep',
+  SPREADSHEET_ID: 'sheet-1', SCRIPT_ID: 'script-1', WEBAPP_DEPLOYMENT_ID: 'AKfycb-dep', WIZARD_DEPLOYMENT_ID: 'AKfycb-wiz',
   COLD_METER_SERIAL: '11-111111', HOT_METER_SERIAL: '22-222222', GEMINI_API_KEY: 'secret-key',
 };
 
@@ -49,4 +49,13 @@ test('renderEnvFiles lists missing required keys; an empty deployment ID is only
   assert.deepEqual(out.missing, []);
   assert.equal(out.warnings.length, 1);
   assert.ok(!('WEBAPP_DEPLOYMENT_ID' in JSON.parse(out.envJs.slice(out.envJs.indexOf('{'), out.envJs.lastIndexOf('}') + 1))));
+});
+
+test('the wizard deployment ID goes to Env.js when set and is optional', () => {
+  assert.ok(GAS_KEYS.includes('WIZARD_DEPLOYMENT_ID'));
+  assert.ok(renderEnvFiles(full).envJs.includes('AKfycb-wiz'));
+  const out = renderEnvFiles({ ...full, WIZARD_DEPLOYMENT_ID: '' });
+  assert.deepEqual(out.missing, []);
+  assert.deepEqual(out.warnings, []);
+  assert.ok(!out.envJs.includes('WIZARD_DEPLOYMENT_ID'));
 });

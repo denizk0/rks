@@ -67,9 +67,11 @@ function buildSaveRecords(state, payload, invoice, refs) {
 
 // ---- Apps Script endpoints ----
 
-function doGet() {
-  return HtmlService.createTemplateFromFile('Index').evaluate()
-    .setTitle('RKS — счёт арендатору')
+/** The old page by default; the three-step wizard (Wizard.html) only with ?ui=wizard. */
+function doGet(e) {
+  var wizard = !!(e && e.parameter && e.parameter.ui === 'wizard');
+  return HtmlService.createTemplateFromFile(wizard ? 'Wizard' : 'Index').evaluate()
+    .setTitle(wizard ? 'RKS — счёт арендатору (новая версия)' : 'RKS — счёт арендатору')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
