@@ -8,7 +8,7 @@
     "push": "node tools/make-env.mjs && clasp push -f",
     "deploy": "node tools/deploy.mjs",
     "history": "node tools/build-history.mjs",
-    "archive": "node tools/make-archive-folders.mjs",
+    "inbox": "node tools/make-inbox-manifest.mjs",
     "secrets": "node tools/make-secrets.mjs",
     "eval": "node tools/gemini-eval.mjs"
   },

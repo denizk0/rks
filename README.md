@@ -71,7 +71,7 @@ rks/
     │   ├── Api.js              #   doGet + google.script.run endpoints (api*)
     │   ├── Repo.js             #   Sheets: create tabs, read state, append rows
     │   ├── Report.js           #   «Отчёт» tab: formulas, formats, charts, self-check
-    │   ├── Store.js            #   Drive: one folder RKS; writes ЕПД/, Показания/, Счета/ (Архив/ is manual)
+    │   ├── Store.js            #   Drive: one folder RKS; writes ЕПД/, Показания/, Счета/ (never Архив/); copies the archive history to the live folders
     │   ├── CatalogDrive.js     #   scans RKS/ and RKS/Архив/ and rewrites the «Файлы» tab
     │   ├── Gemini.js           #   UrlFetchApp → Gemini generateContent
     │   ├── Pdf.js              #   invoice HTML → PDF
@@ -85,14 +85,14 @@ rks/
     │   │   ── generated, not in git ──
     │   ├── Env.js              #   `npm run env` → `var ENV = {...}` (sheet ID, deployment ID, serials)
     │   ├── HistoryData.js      #   `npm run history` → data for «Импорт истории»
-    │   ├── ArchiveFolders.js   #   `npm run archive` → dated folder names for Drive «Архив»
+    │   ├── InboxManifest.js    #   `npm run inbox` → dated folders, file names and sizes of the local inbox
     │   └── Secrets.js          #   `npm run secrets` → one-time key bootstrap; delete after use
     ├── test/                   # node:test suites (*.test.mjs), fixtures, gas-context.mjs
     └── tools/
         ├── make-env.mjs        # builds gas/Env.js and .clasp.json from ../.env (prints key names only)
         ├── deploy.mjs          # make-env + clasp push + update the web app deployment
         ├── build-history.mjs   # builds gas/HistoryData.js from data/ + inbox/bills
-        ├── make-archive-folders.mjs # builds gas/ArchiveFolders.js from the dated folders of ../inbox
+        ├── make-inbox-manifest.mjs  # builds gas/InboxManifest.js from the dated folders of ../inbox
         ├── make-secrets.mjs    # builds gas/Secrets.js from ../.env (prints key names only)
         ├── gemini-eval.mjs     # measures Gemini accuracy on 15 labelled photo sets
         └── pdf-items.mjs       # PDF → {str, x, y, w} text items (Node twin of the browser step)
@@ -156,7 +156,7 @@ flowchart LR
 2. Checks the readings again and recomputes the invoice. This is the same code the preview uses.
 3. Rejects a duplicate invoice ID, a missing value, a reading date that isn't later than the last invoiced one, and any meter value lower than the last one.
 4. Renders the PDF.
-5. Saves the files to Drive, each in its own dated folder (see [Google Drive](#google-drive-everything-in-one-folder)): the EPD in `RKS/ЕПД/<YYYY-MM-01>/` (only if that bill month is new), the photos in `RKS/Показания/<YYYY-MM-DD>/` named by meter, the PDF in `RKS/Счета/<ID>/`. A retry never duplicates a file.
+5. Saves the files to Drive, each in its own dated folder (see [Google Drive](#google-drive-everything-in-one-folder)): the EPD in `RKS/ЕПД/<YYYY-MM-01>/` (only if that bill month is new), the photos in `RKS/Показания/<YYYY-MM-DD>/` under their uploaded names, the PDF in `RKS/Счета/<ID>/`. A retry never duplicates a file.
 6. Adds rows to the «Показания», «ЕПД», «Счета» and «Начисления» tabs. Bill rows are only added the first time that month's EPD is saved.
 7. Rebuilds «Отчёт» and the «Файлы» catalog. If the catalog can't be rebuilt, the invoice is still saved and a warning says so.
 8. Sends the PDF back to the browser, which downloads it.
@@ -183,21 +183,23 @@ Everything the project owns in Google lives in a single Drive folder, `RKS`:
 ```
 RKS/
 ├── <the spreadsheet>             # the Apps Script project is bound to it, so the code moves with it
-├── ЕПД/YYYY-MM-01/               # the bill of each month, uploaded by the app (same naming as inbox/bills)
-├── Показания/YYYY-MM-DD/         # the 4 meter photos of each reading, uploaded by the app: ХВС.jpg, ГВС (носитель).jpg,
-│                                 #   Электричество день.jpg, Электричество ночь.jpg (same naming as inbox/readings)
-├── Счета/<ID>/                   # «Счёт ЖКУ <ID>.pdf» of every saved invoice, uploaded by the app
+├── ЕПД/YYYY-MM-01/               # the bill of each month, under the file name it was uploaded with (= inbox/bills)
+├── Показания/YYYY-MM-DD/         # the meter photos of each reading, under their uploaded names (= inbox/readings)
+├── Счета/YYYY-MM-DD/             # «Счёт ЖКУ YYYY-MM-DD.pdf» of every saved invoice (= inbox/invoices)
 └── Архив/
-    ├── ЕПД/YYYY-MM-01/           # manual backup of the local inbox/bills (files dragged in by hand)
-    └── Показания/YYYY-MM-DD/     # manual backup of the local inbox/readings (files dragged in by hand)
+    ├── ЕПД/YYYY-MM-01/           # the first copy of the history, uploaded by hand; the app never writes here
+    └── Показания/YYYY-MM-DD/
 ```
 
-- **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. It also creates the dated subfolders of `Архив/`, taken from the local `inbox/` by `npm run archive` (see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
-- **Live files vs. archive.** The app writes only `ЕПД/`, `Показания/` and `Счета/`, one dated folder per bill, reading and invoice, so the tree grows by one small folder per month and nothing is ever listed in bulk. `Архив/` holds the history you copied in by hand; the app never writes to it, even when the matching dated folder exists there. The sheet stores the links: the «ЕПД» tab the bill file, «Показания» the photos folder, «Счета» the PDF.
+The local `inbox/` and the live Drive folders use the same layout: `inbox/bills` ↔ `ЕПД`, `inbox/readings` ↔ `Показания`, `inbox/invoices` ↔ `Счета`, one folder per date, files keep their names.
+
+- **«RKS → Собрать всё в папке RKS»** builds this tree and moves the sheet into it. It also creates the dated folders of the local inbox in `ЕПД/`, `Показания/` and `Счета/`, taken from `gas/InboxManifest.js` (made by `npm run inbox`, see below). Run it once; running it again changes nothing. It picks the root folder in this order: the id saved in the `DRIVE_FOLDER_ID` script property, the folder that already holds the sheet (if it is named `RKS`), any existing folder named `RKS`, otherwise a new one.
+- **What the app writes.** On «Сохранить» the bill goes to `ЕПД/<YYYY-MM-01>/` (only for a bill month the sheet doesn't have yet), the photos to `Показания/<reading date>/` and the invoice PDF to `Счета/<ID>/`, where the ID is the reading date (or the invoice date if there are no readings). Bill and photos keep the names they were uploaded with. The page turns a photo into a JPEG at most 1600 px wide, so «IMG_0042.HEIC» is stored as «IMG_0042.jpg». Two photos with the same name get « (2)», « (3)» before the extension. A retry never duplicates a file. The sheet stores the links: the «ЕПД» tab the bill file, «Показания» the photos folder, «Счета» the PDF.
+- **«RKS → Перенести историю из Архива в рабочие папки»** copies every file of `Архив/ЕПД/<date>/` and `Архив/Показания/<date>/` into the live folder of the same name, keeping the file names, then compares every file of the local `inbox/` with the live folders by name and size and reports what is missing or differs. It never overwrites and never touches the archive, so running it again changes nothing. This is how the 13 bills and 60 photos already in the archive became the live history.
 - **Catalog and the archive fallback.** The «Файлы» tab lists every file. For each section, dated folder and file name it looks in the live folder first (`ЕПД/`, `Показания/`, `Счета/`) and takes the `Архив/` copy only if the live folder doesn't have it. When both have the same file, the row points to the live one. This is the only place the app reads `Архив/`.
 - **Not in Drive on purpose:** `.env` (secrets) and the code (it lives in git).
-- **Local `inbox/`** stays the working copy that the tests read. `Архив/` is its backup: the dated folders already exist in Drive, so drag the files of each local folder into the Drive folder with the same name (`inbox/bills/2026-11-01/*` → `Архив/ЕПД/2026-11-01/`). To add a new month, make its local folder, run `npm run archive` and `npm run deploy`, then use the menu item again. After dragging files into `Архив/`, run «RKS → Обновить список файлов» so they show up in «Файлы».
-- To restore a computer, copy `Архив/` back to `inbox/` (see [Setup from scratch](#setup-from-scratch)).
+- **Adding history by hand.** Drag the files into the live dated folder (`inbox/bills/2026-11-01/*` → `ЕПД/2026-11-01/`; the folder exists once its date is in `InboxManifest.js`), then run «RKS → Обновить список файлов». For a new local month: make the folder in `inbox/`, run `npm run inbox` and `npm run deploy`, then the menu item again.
+- To restore a computer, copy `ЕПД/` and `Показания/` back to `inbox/bills` and `inbox/readings` (see [Setup from scratch](#setup-from-scratch)).
 
 ### Billing rules (summary — the spec is authoritative)
 
@@ -343,7 +345,7 @@ Turn on **Google Apps Script API** at <https://script.google.com/home/usersettin
 The sheet, the script project and the web app already exist. You only need the code, the `.env` and access.
 
 1. Clone the repo: `git clone <repo-url> rks`.
-2. Put back the files that aren't in git. Copy them from the old computer or a backup. The bills and photos are also in the Drive folder `RKS/Архив/`:
+2. Put back the files that aren't in git. Copy them from the old computer or a backup. The bills and photos are also in the Drive folders `RKS/ЕПД/` and `RKS/Показания/`:
    - **`rks\.env`** (required). It holds every ID: sheet, script, web app deployment, meter serials and the Gemini key. If it's lost, rebuild it from `.env.example`. The values are in the sheet's URL, in the Apps Script editor (Project settings → Script ID) and in the output of `clasp list-deployments`.
    - **`rks\inbox\bills\YYYY-MM-01\*.pdf`**, one EPD PDF per month, 2025-11 to 2026-11. Most tests need these.
    - **`rks\inbox\readings\YYYY-MM-DD\*.jpg`**, which only `npm run eval` uses.
@@ -395,7 +397,7 @@ The sheet, the script project and the web app already exist. You only need the c
 
    The app as it stands can't start from an empty history.
 8. **Privacy.** In the sheet's *Share* settings, turn off "Anyone with the link". Otherwise a tenant who has the link can see the owner's report.
-9. **Drive.** Run «RKS → Собрать всё в папке RKS». It moves the sheet into the Drive folder `RKS` and creates `Счета/` and `Архив/` there. See [Google Drive: everything in one folder](#google-drive-everything-in-one-folder).
+9. **Drive.** Run «RKS → Собрать всё в папке RKS». It moves the sheet into the Drive folder `RKS` and creates `ЕПД/`, `Показания/`, `Счета/` and `Архив/` there. If you have the old history, upload it into `Архив/` (or straight into the dated live folders) and run «Перенести историю из Архива в рабочие папки». See [Google Drive: everything in one folder](#google-drive-everything-in-one-folder).
 
 ---
 
@@ -458,6 +460,7 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
 | Собрать всё в папке RKS | create the Drive folder tree and move the sheet into `RKS` (safe to repeat) |
+| Перенести историю из Архива в рабочие папки | copy `Архив/…` into `ЕПД/` and `Показания/` under the same names and check them against the local `inbox/` (safe to repeat) |
 | Обновить список файлов | rewrite the «Файлы» tab from Drive (also done after every save) |
 | Импорт истории | one-time history import (refuses if the tabs already have data) |
 | Пробный PDF | diagnostic: writes a sample invoice PDF into the Drive folder `RKS` |
@@ -520,7 +523,7 @@ Run everything from `app/`:
 | `npm run push` | `npm run env`, then `clasp push -f` |
 | `npm run deploy [-- "description"]` | `npm run push`, then `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>` |
 | `npm run history` | builds `gas/HistoryData.js` for «Импорт истории» |
-| `npm run archive` | builds `gas/ArchiveFolders.js` (dated folder names of `inbox/`) for «Собрать всё в папке RKS» |
+| `npm run inbox` | builds `gas/InboxManifest.js` (dated folders, file names and sizes of `inbox/`) for «Собрать всё в папке RKS» and the check of «Перенести историю из Архива…» |
 | `npm run secrets` | builds `gas/Secrets.js` from `../.env` |
 | `npm run eval [model …]` | Gemini accuracy on 15 labelled photo sets (60 photos), using the real meter serials; needs `.env` and `inbox/readings/` |
 

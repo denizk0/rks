@@ -7,6 +7,7 @@ function onOpen() {
     .addItem('Самопроверка отчёта', 'menuSelfCheck')
     .addSeparator()
     .addItem('Собрать всё в папке RKS', 'menuOrganizeDrive')
+    .addItem('Перенести историю из Архива в рабочие папки', 'menuCopyArchiveToLive')
     .addItem('Обновить список файлов', 'menuRebuildCatalog')
     .addItem('Импорт истории', 'importHistory')
     .addItem('Пробный PDF', 'menuSamplePdf')
@@ -41,6 +42,23 @@ function menuOrganizeDrive() {
     + '<p><a href="' + r.folderUrl + '" target="_blank">Открыть папку RKS</a></p></div>')
     .setWidth(380).setHeight(160);
   SpreadsheetApp.getUi().showModalDialog(html, 'RKS');
+}
+
+function menuCopyArchiveToLive() {
+  var r = copyArchiveToLive();
+  var c = r.check;
+  var lines = ['Скопировано из Архива: ' + r.copied + ', уже были в рабочих папках: ' + r.existing + '.'];
+  if (!c.checked) {
+    lines.push('Сверка с локальной папкой inbox не выполнена: нет gas/InboxManifest.js (npm run inbox, затем npm run deploy).');
+  } else if (!c.missing.length && !c.mismatched.length) {
+    lines.push('Сверка с локальной inbox: все ' + c.checked + ' файлов на месте, размеры совпадают.');
+  } else {
+    lines.push('Сверка с локальной inbox: проверено ' + c.checked + ', нет в Drive: ' + c.missing.length
+      + ', другой размер: ' + c.mismatched.length + '.');
+    lines = lines.concat(c.missing.concat(c.mismatched).slice(0, 8));
+  }
+  try { rebuildCatalog(openBook()); lines.push('Список файлов обновлён.'); } catch (e) { lines.push('Список файлов не обновлён: ' + e.message); }
+  SpreadsheetApp.getUi().alert(lines.join('\n'));
 }
 
 function menuRebuildCatalog() {

@@ -238,7 +238,7 @@ $('calc').addEventListener('click', preview);
 $('save').addEventListener('click', async () => {
   if (!app.lastPreviewOk) return;
   const p = payload();
-  p.data.photos = app.photos.map(({ meter, mimeType, base64 }) => ({ meter, mimeType, base64 }));
+  p.data.photos = app.photos.map(({ name, meter, mimeType, base64 }) => ({ name, meter, mimeType, base64 }));
   $('save').disabled = true; $('calc').disabled = true;
   setList($('invMsgs'), [['Сохраняю…', 'muted']]);
   try {

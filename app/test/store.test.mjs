@@ -79,14 +79,16 @@ test('a sheet that already sits in an RKS folder makes that folder the root', ()
   assert.equal(r.movedSheet, false);
 });
 
-test('organizeDrive creates the dated archive folders from ARCHIVE_FOLDERS, once', () => {
+test('organizeDrive creates the dated folders of the local inbox in the live sections, once', () => {
   const { g, d } = setup();
-  vm.runInContext('var ARCHIVE_FOLDERS = { bills: ["2025-11-01", "2025-12-01"], readings: ["2025-08-18"] };', g);
+  vm.runInContext('var INBOX_MANIFEST = { "ЕПД": { "2025-11-01": {}, "2025-12-01": {} }, "Показания": { "2025-08-18": {} }, "Счета": {} };', g);
   const first = g.organizeDrive();
   const rks = d.top.folders.find(f => f.name === 'RKS');
+  assert.deepEqual(names(rks.folders.find(f => f.name === 'ЕПД')), ['2025-11-01', '2025-12-01']);
+  assert.deepEqual(names(rks.folders.find(f => f.name === 'Показания')), ['2025-08-18']);
+  assert.deepEqual(names(rks.folders.find(f => f.name === 'Счета')), []);
   const archive = rks.folders.find(f => f.name === 'Архив');
-  assert.deepEqual(names(archive.folders.find(f => f.name === 'ЕПД')), ['2025-11-01', '2025-12-01']);
-  assert.deepEqual(names(archive.folders.find(f => f.name === 'Показания')), ['2025-08-18']);
+  assert.deepEqual(names(archive.folders.find(f => f.name === 'ЕПД')), [], 'no dated folders are made in the archive');
   assert.ok(first.done.some(s => s.includes('ЕПД') && s.includes('2')));
   const again = g.organizeDrive();
   assert.equal(again.done.length, 0);
@@ -99,31 +101,34 @@ test('saveInvoiceFiles puts bill, photos and PDF into their own dated folders', 
   const { g, d } = setup();
   const out = g.saveInvoiceFiles('2026-11-20', {
     bill: { month: '2026-11', name: 'ЕПД Мск_long.pdf', base64: 'x' },
-    readings: { date: '2026-11-20', photos: [{ base64: 'a', meter: 'cold' }, { base64: 'b', meter: 'hot' },
-      { base64: 'c', meter: 'day' }, { base64: 'd', meter: 'night' }] },
+    readings: { date: '2026-11-20', photos: [{ base64: 'a', name: '5188375254861031549.jpg', meter: 'cold' },
+      { base64: 'b', name: 'IMG_0042.jpg', meter: 'hot' }, { base64: 'c', name: '5188375254861031551.jpg', meter: 'day' },
+      { base64: 'd', name: 'IMG_0042.jpg', meter: 'night' }] },
     pdf: { getName: () => 'Счёт ЖКУ 2026-11-20.pdf' },
   });
   const rks = d.top.folders.find(f => f.name === 'RKS');
   assert.deepEqual(fileNames(find(rks, 'Счета', '2026-11-20')), ['Счёт ЖКУ 2026-11-20.pdf']);
   assert.deepEqual(fileNames(find(rks, 'ЕПД', '2026-11-01')), ['ЕПД Мск_long.pdf']);
   assert.deepEqual(fileNames(find(rks, 'Показания', '2026-11-20')),
-    ['ХВС.jpg', 'ГВС (носитель).jpg', 'Электричество день.jpg', 'Электричество ночь.jpg']);
+    ['5188375254861031549.jpg', 'IMG_0042.jpg', '5188375254861031551.jpg', 'IMG_0042 (2).jpg'],
+    'photos keep the names they were uploaded with; a repeated name gets « (2)»');
   assert.equal(find(rks, 'Архив'), undefined, 'the app never writes to the archive');
   assert.ok(out.pdfUrl && out.folderUrl && out.billFileUrl && out.photosUrl);
 });
 
 test('new uploads go to the live folders even when the matching Архив folders already exist', () => {
   const { g, d } = setup();
-  vm.runInContext('var ARCHIVE_FOLDERS = { bills: ["2026-11-01"], readings: ["2026-11-20"] };', g);
   g.organizeDrive();
+  const rks = d.top.folders.find(f => f.name === 'RKS');
+  find(rks, 'Архив', 'ЕПД').createFolder('2026-11-01');
+  find(rks, 'Архив', 'Показания').createFolder('2026-11-20');
   g.saveInvoiceFiles('2026-11-20', {
     bill: { month: '2026-11', name: 'ЕПД.pdf', base64: 'x' },
-    readings: { date: '2026-11-20', photos: [{ base64: 'a', meter: 'cold' }] },
+    readings: { date: '2026-11-20', photos: [{ base64: 'a', name: 'IMG_1.jpg', meter: 'cold' }] },
     pdf: { getName: () => 'Счёт.pdf' },
   });
-  const rks = d.top.folders.find(f => f.name === 'RKS');
   assert.deepEqual(fileNames(find(rks, 'ЕПД', '2026-11-01')), ['ЕПД.pdf']);
-  assert.deepEqual(fileNames(find(rks, 'Показания', '2026-11-20')), ['ХВС.jpg']);
+  assert.deepEqual(fileNames(find(rks, 'Показания', '2026-11-20')), ['IMG_1.jpg']);
   assert.equal(find(rks, 'Архив', 'ЕПД', '2026-11-01').files.length, 0, 'Архив/ЕПД stays untouched');
   assert.equal(find(rks, 'Архив', 'Показания', '2026-11-20').files.length, 0, 'Архив/Показания stays untouched');
 });
@@ -152,12 +157,14 @@ test('saveInvoiceFiles is idempotent: a retry does not duplicate files', () => {
   assert.equal(find(rks, 'Счета', '2026-11-20').files.length, 1);
 });
 
-test('photoFileNames: meter names, duplicates and unknowns fall back to «Фото N»', () => {
+test('photoFileNames keeps uploaded names; a missing name is «Фото N», a repeated one gets « (2)»', () => {
   const g = loadGas();
   const n = g.photoFileNames([
-    { meter: 'cold', mimeType: 'image/jpeg' }, { meter: 'cold' }, { meter: 'unknown' }, { mimeType: 'image/png' }, { meter: 'night', mimeType: 'image/png' },
+    { name: 'IMG_0001.jpg', meter: 'cold' }, { name: 'IMG_0001.jpg' }, { name: 'img_0001.JPG' }, { meter: 'unknown' },
+    { mimeType: 'image/png' }, { name: 'a/b\\c.jpg' }, { name: 'no-extension', mimeType: 'image/png' }, { name: '  ' },
   ]);
-  assert.equal(n.join('|'), 'ХВС.jpg|Фото 2.jpg|Фото 3.jpg|Фото 4.png|Электричество ночь.png');
+  assert.equal([...n].join('|'),
+    'IMG_0001.jpg|IMG_0001 (2).jpg|img_0001 (3).JPG|Фото 4.jpg|Фото 5.png|abc.jpg|no-extension.png|Фото 8.jpg');
 });
 
 test('billFolderName / readingsFolderName follow the inbox conventions', () => {
