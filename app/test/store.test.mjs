@@ -55,9 +55,7 @@ test('organizeDrive creates RKS, the tree, and moves the sheet in', () => {
   const rks = d.top.folders.find(f => f.name === 'RKS');
   assert.ok(rks);
   assert.equal(props.DRIVE_FOLDER_ID, rks.id);
-  assert.deepEqual([...names(rks)].sort(), ['Архив', 'ЕПД', 'Показания', 'Счета']);
-  const archive = rks.folders.find(f => f.name === 'Архив');
-  assert.deepEqual([...names(archive)].sort(), ['ЕПД', 'Показания']);
+  assert.deepEqual([...names(rks)].sort(), ['ЕПД', 'Показания', 'Счета'], 'no Архив folder is created any more');
   assert.equal(d.sheet.parents[0], rks);
   assert.equal(r.movedSheet, true);
 });
@@ -87,8 +85,6 @@ test('organizeDrive creates the dated folders of the local inbox in the live sec
   assert.deepEqual(names(rks.folders.find(f => f.name === 'ЕПД')), ['2025-11-01', '2025-12-01']);
   assert.deepEqual(names(rks.folders.find(f => f.name === 'Показания')), ['2025-08-18']);
   assert.deepEqual(names(rks.folders.find(f => f.name === 'Счета')), []);
-  const archive = rks.folders.find(f => f.name === 'Архив');
-  assert.deepEqual(names(archive.folders.find(f => f.name === 'ЕПД')), [], 'no dated folders are made in the archive');
   assert.ok(first.done.some(s => s.includes('ЕПД') && s.includes('2')));
   const again = g.organizeDrive();
   assert.equal(again.done.length, 0);
@@ -120,8 +116,8 @@ test('new uploads go to the live folders even when the matching Архив folde
   const { g, d } = setup();
   g.organizeDrive();
   const rks = d.top.folders.find(f => f.name === 'RKS');
-  find(rks, 'Архив', 'ЕПД').createFolder('2026-11-01');
-  find(rks, 'Архив', 'Показания').createFolder('2026-11-20');
+  rks.createFolder('Архив').createFolder('ЕПД').createFolder('2026-11-01');
+  find(rks, 'Архив').createFolder('Показания').createFolder('2026-11-20');
   g.saveInvoiceFiles('2026-11-20', {
     bill: { month: '2026-11', name: 'ЕПД.pdf', base64: 'x' },
     readings: { date: '2026-11-20', photos: [{ base64: 'a', name: 'IMG_1.jpg', meter: 'cold' }] },

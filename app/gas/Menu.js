@@ -7,8 +7,8 @@ function onOpen() {
     .addItem('Самопроверка отчёта', 'menuSelfCheck')
     .addSeparator()
     .addItem('Собрать всё в папке RKS', 'menuOrganizeDrive')
-    .addItem('Перенести историю из Архива в рабочие папки', 'menuCopyArchiveToLive')
     .addItem('Обновить список файлов', 'menuRebuildCatalog')
+    .addItem('Сверить файлы с локальной inbox', 'menuVerifyInbox')
     .addItem('Импорт истории', 'importHistory')
     .addItem('Пробный PDF', 'menuSamplePdf')
     .addToUi();
@@ -44,27 +44,24 @@ function menuOrganizeDrive() {
   SpreadsheetApp.getUi().showModalDialog(html, 'RKS');
 }
 
-function menuCopyArchiveToLive() {
-  var r = copyArchiveToLive();
-  var c = r.check;
-  var lines = ['Скопировано из Архива: ' + r.copied + ', уже были в рабочих папках: ' + r.existing + '.'];
+function menuVerifyInbox() {
+  var c = verifyInbox();
+  var text;
   if (!c.checked) {
-    lines.push('Сверка с локальной папкой inbox не выполнена: нет gas/InboxManifest.js (npm run inbox, затем npm run deploy).');
+    text = 'Сверка не выполнена: нет gas/InboxManifest.js (npm run inbox, затем npm run deploy).';
   } else if (!c.missing.length && !c.mismatched.length) {
-    lines.push('Сверка с локальной inbox: все ' + c.checked + ' файлов на месте, размеры совпадают.');
+    text = 'Все ' + c.checked + ' файлов локальной inbox на месте в папках RKS, размеры совпадают.';
   } else {
-    lines.push('Сверка с локальной inbox: проверено ' + c.checked + ', нет в Drive: ' + c.missing.length
-      + ', другой размер: ' + c.mismatched.length + '.');
-    lines = lines.concat(c.missing.concat(c.mismatched).slice(0, 8));
+    text = ['Проверено ' + c.checked + ', нет в Drive: ' + c.missing.length + ', другой размер: ' + c.mismatched.length + '.']
+      .concat(c.missing.concat(c.mismatched).slice(0, 8)).join('\n');
   }
-  try { rebuildCatalog(openBook()); lines.push('Список файлов обновлён.'); } catch (e) { lines.push('Список файлов не обновлён: ' + e.message); }
-  SpreadsheetApp.getUi().alert(lines.join('\n'));
+  SpreadsheetApp.getUi().alert(text);
 }
 
 function menuRebuildCatalog() {
   var r = rebuildCatalog(openBook());
   SpreadsheetApp.getUi().alert('Список файлов обновлён (вкладка «' + CATALOG_TAB + '»): всего ' + r.total
-    + ', в рабочих папках ' + r.live + ', только в архиве ' + r.archive + '.');
+    + (r.archive ? ', из них только в архиве ' + r.archive : '') + '.');
 }
 
 // Temporary diagnostic (Tasks 1/8): renders a sample invoice PDF into Drive.

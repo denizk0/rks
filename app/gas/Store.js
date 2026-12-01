@@ -4,13 +4,12 @@
 //     ЕПД/YYYY-MM-01/            the bill PDF of each month, under the name it was uploaded with (= inbox/bills)
 //     Показания/YYYY-MM-DD/      the meter photos of each reading, under their uploaded names (= inbox/readings)
 //     Счета/YYYY-MM-DD/          «Счёт ЖКУ <date>.pdf» of each saved invoice (= inbox/invoices)
-//     Архив/{ЕПД,Показания}/…    an older copy of the history; the app never writes to it
 // organizeDrive() builds this tree and moves the spreadsheet into it. It is safe to run again.
-// copyArchiveToLive() puts the files of the local inbox (once uploaded to Архив) into the live folders.
+// verifyInbox() checks the files of the local inbox (INBOX_MANIFEST) against these folders.
+// There is no Архив folder any more; the «Файлы» catalog still falls back to one if somebody makes it.
 
 var DRIVE_ROOT_NAME = 'RKS';
-// Written by the app: Счета, ЕПД, Показания. Архив/{ЕПД,Показания} is never written to.
-var DRIVE_TREE = [['Счета'], ['ЕПД'], ['Показания'], ['Архив', 'ЕПД'], ['Архив', 'Показания']];
+var DRIVE_TREE = [['Счета'], ['ЕПД'], ['Показания']];
 
 /** Folder that is the RKS root: saved id → folder holding the sheet → any folder named RKS → new. */
 function rksRootFolder_() {
@@ -101,35 +100,9 @@ function verifyLiveFiles_(root) {
   return out;
 }
 
-/**
- * Puts the history in the main folders: every file of Архив/<ЕПД|Показания>/<date>/ is copied, with the same name,
- * to <ЕПД|Показания>/<date>/ (a file already there is left alone, so it can run again). Archive files stay as they
- * are. Then every file of the local inbox is looked up in the live folders by name and size.
- * Returns {copied, existing, check: {checked, missing[], mismatched[]}}.
- */
-function copyArchiveToLive() {
-  var root = rksRootFolder_();
-  var archive = existingFolder_(root, 'Архив');
-  var out = { copied: 0, existing: 0, check: null };
-  ['ЕПД', 'Показания'].forEach(function (section) {
-    var from = existingFolder_(archive, section);
-    if (!from) return;
-    var to = childFolder_(root, section);
-    var dated = from.getFolders();
-    while (dated.hasNext()) {
-      var src = dated.next();
-      var dst = childFolder_(to, src.getName());
-      var files = src.getFiles();
-      while (files.hasNext()) {
-        var f = files.next();
-        if (dst.getFilesByName(f.getName()).hasNext()) { out.existing++; continue; }
-        f.makeCopy(f.getName(), dst);
-        out.copied++;
-      }
-    }
-  });
-  out.check = verifyLiveFiles_(root);
-  return out;
+/** Every file of the local inbox looked up in the live folders by name and size. See verifyLiveFiles_. */
+function verifyInbox() {
+  return verifyLiveFiles_(rksRootFolder_());
 }
 
 /** Creates the file unless one with the same name is already there (a retry never duplicates). Returns the file. */

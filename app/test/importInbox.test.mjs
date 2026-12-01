@@ -1,4 +1,4 @@
-// History import: copyArchiveToLive() against an in-memory Drive, and the inbox manifest tool.
+// Check of the live Drive folders against the local inbox, and the inbox manifest tool.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -9,36 +9,14 @@ import { loadGas } from './gas-context.mjs';
 import { inboxManifestSource, datedFiles } from '../tools/make-inbox-manifest.mjs';
 
 function folder(name) {
-  const f = {
+  return {
     name, folders: [], files: [],
     getName() { return this.name; },
     getFoldersByName(nm) { const hit = this.folders.filter(x => x.name === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
-    getFolders() { let i = 0; const a = this.folders; return { hasNext: () => i < a.length, next: () => a[i++] }; },
     getFilesByName(nm) { const hit = this.files.filter(x => x.getName() === nm); let i = 0; return { hasNext: () => i < hit.length, next: () => hit[i++] }; },
-    getFiles() { let i = 0; const a = this.files; return { hasNext: () => i < a.length, next: () => a[i++] }; },
-    createFolder(nm) { const c = folder(nm); this.folders.push(c); return c; },
-    add(nm) { return this.createFolder(nm); },
-    put(nm, size) { const file = makeFile(nm, size); this.files.push(file); return file; },
+    add(nm) { const c = folder(nm); this.folders.push(c); return c; },
+    put(nm, size) { this.files.push({ getName: () => nm, getSize: () => size }); return this; },
   };
-  return f;
-}
-
-function makeFile(name, size) {
-  const file = {
-    getName: () => name, getSize: () => size,
-    makeCopy(newName, dest) { const c = makeFile(newName, size); dest.files.push(c); copies.push(newName); return c; },
-  };
-  return file;
-}
-let copies = [];
-
-function setup() {
-  copies = [];
-  const root = folder('RKS');
-  const archive = root.add('Архив');
-  const g = loadGas();
-  g.rksRootFolder_ = () => root;
-  return { g, root, archive };
 }
 
 const MANIFEST = {
@@ -46,71 +24,44 @@ const MANIFEST = {
   'Показания': { '2025-08-18': { 'a.jpg': 10, 'b.jpg': 20 } },
   'Счета': {},
 };
-const withManifest = (g, m) => vm.runInContext('var INBOX_MANIFEST = ' + JSON.stringify(m) + ';', g);
-const find = (f, ...p) => p.reduce((x, nm) => x && x.folders.find(y => y.name === nm), f);
 
-function fillArchive(archive, { aSize = 10 } = {}) {
-  archive.add('ЕПД').add('2025-11-01').put('ЕПД Мск_long (12).pdf', 1000);
-  const ph = archive.add('Показания').add('2025-08-18');
-  ph.put('a.jpg', aSize);
-  ph.put('b.jpg', 20);
+function setup(manifest = MANIFEST) {
+  const root = folder('RKS');
+  const g = loadGas();
+  g.rksRootFolder_ = () => root;
+  if (manifest) vm.runInContext('var INBOX_MANIFEST = ' + JSON.stringify(manifest) + ';', g);
+  return { g, root };
 }
 
-test('copyArchiveToLive copies every archive file into the live dated folder under the same name', () => {
-  const { g, root, archive } = setup();
-  fillArchive(archive);
-  withManifest(g, MANIFEST);
-  const r = g.copyArchiveToLive();
-  assert.equal(r.copied, 3);
-  assert.equal(r.existing, 0);
-  assert.deepEqual([...find(root, 'ЕПД', '2025-11-01').files.map(f => f.getName())], ['ЕПД Мск_long (12).pdf']);
-  assert.deepEqual([...find(root, 'Показания', '2025-08-18').files.map(f => f.getName())], ['a.jpg', 'b.jpg']);
-  assert.equal(find(archive, 'Показания', '2025-08-18').files.length, 2, 'the archive keeps its files');
-  assert.equal(r.check.checked, 3);
-  assert.equal(r.check.missing.length, 0);
-  assert.equal(r.check.mismatched.length, 0);
+function fillLive(root, { aSize = 10, withB = true } = {}) {
+  root.add('ЕПД').add('2025-11-01').put('ЕПД Мск_long (12).pdf', 1000);
+  const ph = root.add('Показания').add('2025-08-18').put('a.jpg', aSize);
+  if (withB) ph.put('b.jpg', 20);
+}
+
+test('verifyInbox: every local file is in the live folder with the same name and size', () => {
+  const { g, root } = setup();
+  fillLive(root);
+  const r = g.verifyInbox();
+  assert.equal(r.checked, 3);
+  assert.equal(r.missing.length, 0);
+  assert.equal(r.mismatched.length, 0);
 });
 
-test('copyArchiveToLive is idempotent: a second run copies nothing', () => {
-  const { g, root, archive } = setup();
-  fillArchive(archive);
-  withManifest(g, MANIFEST);
-  g.copyArchiveToLive();
-  const again = g.copyArchiveToLive();
-  assert.equal(again.copied, 0);
-  assert.equal(again.existing, 3);
-  assert.equal(find(root, 'Показания', '2025-08-18').files.length, 2);
+test('verifyInbox reports a missing file, a missing folder and a different size', () => {
+  const { g, root } = setup({ ...MANIFEST, 'Показания': { '2025-08-18': { 'a.jpg': 10, 'b.jpg': 20, 'c.jpg': 30 }, '2025-09-18': { 'd.jpg': 5 } } });
+  fillLive(root, { aSize: 11 }); // a.jpg is 11 bytes in Drive, 10 locally
+  const r = g.verifyInbox();
+  assert.deepEqual([...r.mismatched], ['Показания/2025-08-18/a.jpg']);
+  assert.deepEqual([...r.missing], ['Показания/2025-08-18/c.jpg', 'Показания/2025-09-18/d.jpg']);
+  assert.equal(r.checked, 5);
 });
 
-test('a file already in the live folder is not overwritten', () => {
-  const { g, root, archive } = setup();
-  fillArchive(archive);
-  root.add('Показания').add('2025-08-18').put('a.jpg', 10);
-  withManifest(g, MANIFEST);
-  const r = g.copyArchiveToLive();
-  assert.equal(r.existing, 1);
-  assert.equal(r.copied, 2);
-});
-
-test('the check against the local inbox reports a missing file and a different size', () => {
-  const { g, archive } = setup();
-  fillArchive(archive, { aSize: 11 }); // a.jpg is 11 bytes in Drive, 10 locally
-  withManifest(g, { ...MANIFEST, 'Показания': { '2025-08-18': { 'a.jpg': 10, 'b.jpg': 20, 'c.jpg': 30 } } });
-  const r = g.copyArchiveToLive();
-  assert.deepEqual([...r.check.mismatched], ['Показания/2025-08-18/a.jpg']);
-  assert.deepEqual([...r.check.missing], ['Показания/2025-08-18/c.jpg']);
-  assert.equal(r.check.checked, 4);
-});
-
-test('without a manifest the files are copied but nothing is checked; without an archive nothing happens', () => {
-  const { g, archive } = setup();
-  fillArchive(archive);
-  const r = g.copyArchiveToLive();
-  assert.equal(r.copied, 3);
-  assert.equal(r.check.checked, 0);
+test('verifyInbox with an empty Drive lists everything as missing; without a manifest it checks nothing', () => {
   const empty = setup();
-  const none = empty.g.copyArchiveToLive();
-  assert.equal(none.copied, 0);
+  assert.equal(empty.g.verifyInbox().missing.length, 3);
+  const none = setup(null);
+  assert.equal(none.g.verifyInbox().checked, 0);
 });
 
 test('inboxManifestSource lists dated folders and file sizes per Drive section', () => {

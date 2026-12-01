@@ -7,7 +7,7 @@ import vm from 'node:vm';
 
 const GAS_DIR = path.resolve(import.meta.dirname, '../gas');
 // Env.js (generated from .env) is never loaded: tests get TEST_ENV, tools pass the real values.
-const SKIP = new Set(['Spike.js', 'Secrets.js', 'Env.js']);
+const SKIP = new Set(['Spike.js', 'Secrets.js', 'Env.js', 'InboxManifest.js']);
 
 export const TEST_ENV = Object.freeze({
   SPREADSHEET_ID: 'test-spreadsheet-id',

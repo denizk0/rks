@@ -3,7 +3,6 @@
 //   ЕПД/YYYY-MM-01/            one bill per month      (inbox/bills/YYYY-MM-01)
 //   Показания/YYYY-MM-DD/      photos of one reading   (inbox/readings/YYYY-MM-DD)
 //   Счета/YYYY-MM-DD/          invoice PDF             (inbox/invoices/YYYY-MM-DD; date = reading date, or invoice date)
-//   Архив/                     older copy of the history, never written by the app
 
 /** "2026-11" -> "2026-11-01". */
 function billFolderName(month) {
