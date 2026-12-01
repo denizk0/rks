@@ -155,7 +155,7 @@ flowchart LR
 1. Reads the state from the sheet.
 2. Checks the readings again and recomputes the invoice. This is the same code the preview uses.
 3. Rejects a duplicate invoice ID, a missing value, a reading date that isn't later than the last invoiced one, and any meter value lower than the last one.
-4. Renders the PDF.
+4. Renders the PDF. In the table of EPD items, a row name that comes up for more than one month (heating or hot-water energy of two bills, the same recalculation in two months) gets the month and year in front, e.g. «Ноябрь 2026: Отопление». Names that appear for one month only stay as they are.
 5. Saves the files to Drive, each in its own dated folder (see [Google Drive](#google-drive-everything-in-one-folder)): the EPD in `RKS/ЕПД/<YYYY-MM-01>/` (only if that bill month is new), the photos in `RKS/Показания/<YYYY-MM-DD>/` under their uploaded names, the PDF in `RKS/Счета/<ID>/`. A retry never duplicates a file.
 6. Adds rows to the «Показания», «ЕПД», «Счета» and «Начисления» tabs. Bill rows are only added the first time that month's EPD is saved.
 7. Rebuilds «Отчёт» and the «Файлы» catalog. If the catalog can't be rebuilt, the invoice is still saved and a warning says so.
