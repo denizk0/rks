@@ -75,8 +75,9 @@ function menuDialogHtml(info, outcome) {
  * The small window shown to the owner when the spreadsheet opens: a link to the app and where to find it later.
  * It does not block the sheet (Menu.js shows it modeless).
  */
-function welcomeDialogHtml(url) {
+function welcomeDialogHtml(url, newUrl) {
   var e = escapeHtml_;
+  if (newUrl) return welcomeChoiceHtml_(url, newUrl);
   return ['<div style="' + MENU_DIALOG_STYLE_ + '">',
     '<p style="margin:0 0 12px">Здесь вы выставляете счёт арендатору: загружаете квитанцию ЕПД и фото счётчиков, '
       + 'проверяете цифры и скачиваете счёт.</p>',
@@ -85,6 +86,26 @@ function welcomeDialogHtml(url) {
       + 'onclick="setTimeout(function(){google.script.host.close()},500)">Открыть приложение RKS</a></p>',
     '<p style="margin:0;font-size:12px;color:#5f6368">Окно можно просто закрыть — таблицу оно не блокирует. '
       + 'Ссылка всегда есть в меню RKS → «Открыть приложение».</p>',
+    '</div>'].join('');
+}
+
+/**
+ * The welcome window once the new version is released: «помощник» is the default (big button, has the focus, so
+ * Enter opens it); the old page is a small link under it.
+ */
+function welcomeChoiceHtml_(oldUrl, newUrl) {
+  var e = escapeHtml_;
+  var close = 'onclick="setTimeout(function(){google.script.host.close()},500)"';
+  return ['<div style="' + MENU_DIALOG_STYLE_ + '">',
+    '<p style="margin:0 0 12px">Здесь вы выставляете счёт арендатору. Помощник проведёт по шагам: квитанция, '
+      + 'показания счётчиков, счёт — с подсказками на каждом шаге.</p>',
+    '<p style="margin:0 0 10px"><a href="' + e(newUrl) + '" target="_blank" autofocus style="display:inline-block;'
+      + 'padding:10px 16px;background:#1a73e8;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold" '
+      + close + '>Открыть помощник (новая версия)</a></p>',
+    '<p style="margin:0 0 12px"><a href="' + e(oldUrl) + '" target="_blank" style="color:#1a73e8" ' + close
+      + '>Старая версия</a> <span style="color:#5f6368">— прежняя страница, всё на одном экране</span></p>',
+    '<p style="margin:0;font-size:12px;color:#5f6368">Окно можно просто закрыть — таблицу оно не блокирует. '
+      + 'Обе ссылки есть в меню RKS: «Открыть новую версию (помощник)» и «Открыть приложение».</p>',
     '</div>'].join('');
 }
 
