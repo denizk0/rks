@@ -1,0 +1,507 @@
+<script type="module">
+import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+
+// The three-step wizard (Wizard.html). Server: Wizard.js (start state, bill, past invoice view) and the same
+// apiReadMeters / apiPreviewInvoice / apiSaveInvoice / apiListInvoices / apiInvoicePdf / apiSaveSettings
+// as the old page. The helpers below are copied from Client.html so the old page stays untouched.
+
+const $ = id => document.getElementById(id);
+const KEYS = ['cold', 'hot', 'day', 'night'];
+const METER_NAME = { cold: 'Холодная вода', hot: 'Горячая вода', day: 'Электричество днём (T1)', night: 'Электричество ночью (T2)' };
+const DEC = { cold: 3, hot: 3, day: 2, night: 2 };
+const app = { state: null, step: 1, bill: null, billFile: null, photos: [], recalcOverrides: {}, lastPreviewOk: false, saved: false, pastLoaded: false };
+
+function call(fn, ...args) {
+  return new Promise((resolve, reject) =>
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+}
+
+const r1 = v => Math.round(v * 10) / 10;
+const todayIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const fmt = (x, d = 2) => (x === null || x === undefined || x === '') ? '' :
+  Number(x).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
+const parseNum = s => { const t = String(s || '').replace(/[\s ]/g, '').replace(',', '.'); return t === '' ? null : (/^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN); };
+const errText = err => (err && err.message) || String(err);
+const RU_MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const monthName = iso => iso ? `${RU_MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '';
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function setList(box, items, cls) {
+  box.replaceChildren(...items.map(([text, c]) => el('li', c || cls || '', text)));
+}
+
+function fileToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+    return { name: file.name.replace(/\.\w+$/, '') + '.jpg', mimeType: 'image/jpeg', base64: await fileToBase64(blob), url: URL.createObjectURL(blob) };
+  } catch (e) {
+    return { name: file.name, mimeType: file.type || 'image/jpeg', base64: await fileToBase64(file), url: URL.createObjectURL(file) };
+  }
+}
+
+async function pdfItems(file) {
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), disableFontFace: true }).promise;
+  const page = await doc.getPage(1);
+  const vp = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  return tc.items.filter(i => i.str && i.str.trim())
+    .map(i => ({ str: i.str, x: r1(i.transform[4]), y: r1(vp.height - i.transform[5]), w: r1(i.width) }));
+}
+
+function downloadBase64Pdf(base64, name) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+}
+
+// ---------- steps ----------
+
+/** Shows step n. Steps already passed can be clicked to go back; later ones only through «Далее». */
+function showStep(n) {
+  app.step = n;
+  [1, 2, 3].forEach(i => {
+    $('step-' + i).hidden = i !== n;
+    $('tab-' + i).className = i === n ? 'current' : (i < n ? 'done' : '');
+    $('go-' + i).disabled = i >= n || app.saved;
+  });
+  window.scrollTo(0, 0);
+}
+
+[1, 2, 3].forEach(i => $('go-' + i).addEventListener('click', () => { if (i < app.step) showStep(i); }));
+
+function invalidate() {
+  app.lastPreviewOk = false;
+  $('save').disabled = true;
+}
+
+function renderState() {
+  const s = app.state;
+  $('state').className = s.settings.hasKey ? 'muted' : 'warn';
+  $('state').textContent = s.settings.hasKey ? '' : 'Нет ключа Gemini — фото не распознаются, цифры придётся ввести вручную. Ключ задаётся в «Настройках» внизу.';
+  $('s-model').value = s.settings.model || '';
+  $('s-footer').value = s.settings.footer || '';
+  $('s-keyState').textContent = s.settings.hasKey ? 'Ключ сохранён.' : 'Ключ не задан.';
+  $('pastTitle').textContent = `Прошлые счета (${s.invoiceCount})`;
+  renderPrevReadings();
+  renderMonthHint();
+}
+
+// ---------- step 1: the bill and its tariffs ----------
+
+function setStatus(lines) {
+  $('billStatus').replaceChildren(...lines.map(([text, cls]) => el('p', cls || '', text)));
+}
+
+/** Tariffs of one bill; `pending` = this bill goes into the new invoice (then also what it adds whole). */
+function renderTariffs(t, pending) {
+  const box = [];
+  box.push(el('h3', '', 'Тарифы из квитанции за ' + t.monthText));
+  box.push(el('p', 'muted', 'По ним считаются вода и электричество: расход по счётчикам × тариф.'));
+  const table = el('table', 'kv');
+  t.meters.forEach(m => { const tr = table.insertRow(); tr.insertCell().textContent = m.label; tr.insertCell().textContent = `${m.tariffText} ${m.unitText}`; });
+  box.push(table);
+  if (pending) {
+    if (t.whole.length) {
+      box.push(el('h3', '', 'Войдёт в счёт целиком, как в квитанции'));
+      const ul = el('ul', 'plain');
+      t.whole.forEach(w => ul.append(el('li', '', `${w.label} — ${w.amountText} ₽`)));
+      box.push(ul);
+    }
+    if (t.recalcs.length) {
+      box.push(el('h3', '', 'Перерасчёты'));
+      box.push(el('p', 'muted', 'Поправки за прошлые периоды из квитанции. На шаге 3 любой из них можно убрать из счёта.'));
+      const ul = el('ul', 'plain');
+      t.recalcs.forEach(r => ul.append(el('li', '', `${r.label}${r.reason ? ' (' + r.reason + ')' : ''} — ${r.amountText} ₽ · ${r.included ? 'войдёт в счёт' : 'не входит'}`)));
+      box.push(ul);
+    }
+  } else {
+    box.push(el('p', 'muted', 'Эта квитанция уже вошла в прошлый счёт. В новый счёт войдут только вода и электричество по счётчикам — по этим тарифам.'));
+  }
+  if (t.ownerOnly.length) {
+    const d = el('details', 'owner');
+    d.append(el('summary', '', `Остальное в квитанции платит владелец — в счёт не входит (${t.ownerTotalText} ₽)`));
+    const ul = el('ul', 'plain');
+    t.ownerOnly.forEach(o => ul.append(el('li', '', `${o.label} — ${o.amountText} ₽`)));
+    d.append(ul);
+    box.push(d);
+  }
+  if (t.checkText) box.push(el('p', 'ok', '✓ ' + t.checkText));
+  if (t.problems.length) {
+    box.push(el('p', 'warn', '⚠ Проверьте квитанцию — что-то не сходится:'));
+    const ul = el('ul', 'plain warn');
+    t.problems.forEach(p => ul.append(el('li', '', p)));
+    box.push(ul);
+  }
+  $('tariffs').replaceChildren(...box);
+}
+
+/** Step 1 before any upload: the tariffs in force (latest saved bill). */
+function renderStart() {
+  const s = app.state;
+  $('pending').textContent = s.pendingMonths.length
+    ? `Загружены, но ещё не выставлены квитанции за: ${s.pendingMonths.map(monthName).join(', ')}.` : '';
+  if (!s.tariffs) {
+    setStatus([['Квитанций ещё нет — загрузите первую.', 'warn']]);
+    $('tariffs').replaceChildren();
+    $('skipBill').disabled = true;
+    return;
+  }
+  $('skipBill').disabled = false;
+  setStatus([['Сейчас действуют тарифы из квитанции за ' + s.tariffs.monthText + '.', 'muted']]);
+  renderTariffs(s.tariffs, s.pendingMonths.includes(s.tariffs.month));
+}
+
+$('billFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  app.bill = null; app.billFile = null; invalidate();
+  $('next1').disabled = true;
+  if (!file) { renderStart(); return; }
+  setStatus([['Читаю квитанцию…', 'muted']]);
+  $('tariffs').replaceChildren();
+  try {
+    const [items, base64] = await Promise.all([pdfItems(file), fileToBase64(file)]);
+    const res = await call('apiWizardParseBill', items);
+    if (res.error) {
+      setStatus([['Не получилось прочитать этот файл как квитанцию за квартиру (ЕПД). Выберите другой PDF или нажмите «Новой квитанции нет».', 'err'],
+        ['Подробности: ' + res.error, 'muted']]);
+      return;
+    }
+    app.billFile = { name: file.name, base64 };
+    app.bill = res.status.usable ? res.bill : null;
+    const lines = [[`Квитанция за ${res.tariffs.monthText}. ${res.status.text}`, res.status.usable ? 'ok' : 'warn']];
+    if (res.tariffsMonth && res.tariffsMonth !== res.tariffs.month) {
+      lines.push([`Тарифы для счёта возьмём из более свежей квитанции — за ${monthName(res.tariffsMonth)}.`, 'muted']);
+    }
+    if (res.otherPending.length) lines.push([`В счёт также войдёт квитанция за ${res.otherPending.map(monthName).join(', ')} (загружена раньше).`, 'muted']);
+    setStatus(lines);
+    renderTariffs(res.tariffs, res.status.usable);
+    $('next1').disabled = false;
+  } catch (err) {
+    setStatus([['Ошибка: ' + errText(err) + '. Попробуйте ещё раз.', 'err']]);
+  }
+});
+
+$('skipBill').addEventListener('click', () => {
+  app.bill = null; app.billFile = null; invalidate();
+  $('billFile').value = '';
+  $('next1').disabled = true;
+  renderStart();
+  goToReadings();
+});
+
+$('next1').addEventListener('click', goToReadings);
+
+// ---------- step 2: readings ----------
+
+function goToReadings() {
+  invalidate();
+  // Without readings the invoice is made from the uploaded bill alone, so that needs a new bill from step 1.
+  const canSkip = !!app.bill;
+  $('skipReadings').disabled = !canSkip;
+  if (!canSkip) $('skipReadings').checked = false;
+  $('skipHint').textContent = canSkip ? '' : 'Без показаний посчитать нечего: на шаге 1 не загружена новая квитанция.';
+  applySkipReadings();
+  showStep(2);
+}
+
+function applySkipReadings() {
+  const skip = $('skipReadings').checked;
+  KEYS.forEach(k => { $('r-' + k).disabled = skip; });
+  $('photos').disabled = skip;
+}
+
+$('skipReadings').addEventListener('change', () => { invalidate(); applySkipReadings(); });
+
+/** Under each field: the last submitted value and the consumption against it. */
+function renderPrevReadings() {
+  const r = app.state && app.state.lastReadings;
+  for (const k of KEYS) {
+    const box = $('p-' + k);
+    if (!r) { box.textContent = ''; continue; }
+    const date = r.date.split('-').reverse().join('.');
+    const cur = parseNum($('r-' + k).value);
+    const parts = [el('span', '', `Прошлые (${date}): ${fmt(r[k], DEC[k])}`)];
+    if (cur !== null && !Number.isNaN(cur)) {
+      const used = cur - r[k];
+      parts.push(used < 0 ? el('span', 'err', ` · меньше прошлых на ${fmt(-used, DEC[k])}!`) : el('span', '', ` · расход ${fmt(used, DEC[k])}`));
+    }
+    box.replaceChildren(...parts);
+  }
+}
+
+function renderMonthHint() {
+  const d = $('readDate').value;
+  $('monthHint').textContent = d ? `Счёт будет за ${monthName(d)}.` : '';
+}
+
+$('photos').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  invalidate();
+  app.photos = [];
+  $('photoGrid').replaceChildren();
+  if (!files.length) return;
+  setList($('readMsgs'), [['Готовлю фото…', 'muted']]);
+  app.photos = await Promise.all(files.map(shrinkPhoto));
+  $('photoGrid').replaceChildren(...app.photos.map((p, i) => {
+    const f = el('figure');
+    const img = el('img'); img.src = p.url; img.alt = 'Фото ' + (i + 1);
+    const cap = el('figcaption', '', 'Фото ' + (i + 1)); cap.id = 'cap-' + i;
+    f.append(img, cap); return f;
+  }));
+  setList($('readMsgs'), [['Распознаю цифры на фото… это может занять до минуты.', 'muted']]);
+  try {
+    const res = await call('apiReadMeters', { images: app.photos.map(p => ({ mimeType: p.mimeType, data: p.base64 })), date: $('readDate').value });
+    if (res.error) { setList($('readMsgs'), [['Не получилось распознать фото: ' + res.error + '. Введите цифры вручную.', 'err']]); return; }
+    for (const k of KEYS) {
+      if (res.readings[k] !== null) $('r-' + k).value = fmt(res.readings[k], DEC[k]).replace(/\s/g, '');
+    }
+    renderPrevReadings();
+    res.byImage.forEach(b => { if (app.photos[b.imageIndex]) app.photos[b.imageIndex].meter = b.meter; });
+    res.byImage.forEach(b => {
+      const cap = document.getElementById('cap-' + b.imageIndex);
+      if (cap) cap.textContent = `Фото ${b.imageIndex + 1}: ${METER_NAME[b.meter] || 'не распознано'} ${b.value ?? ''}`;
+    });
+    const msgs = [...res.issues.map(t => [t, 'warn']), ...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])];
+    setList($('readMsgs'), msgs.length ? msgs : [['Цифры распознаны. Сверьте их с фото — если всё верно, нажмите «Далее».', 'ok']]);
+  } catch (err) {
+    setList($('readMsgs'), [['Ошибка распознавания: ' + errText(err) + '. Введите цифры вручную.', 'err']]);
+  }
+});
+
+['readDate', ...KEYS.map(k => 'r-' + k)].forEach(id => document.getElementById(id).addEventListener('input', invalidate));
+KEYS.forEach(k => $('r-' + k).addEventListener('input', renderPrevReadings));
+$('readDate').addEventListener('input', () => { renderMonthHint(); renderPrevReadings(); });
+
+/** Readings from the form: all four numbers, or null when «показаний нет» is ticked. */
+function readingsFromForm() {
+  if ($('skipReadings').checked) return { readings: null, errors: [] };
+  const vals = {};
+  for (const k of KEYS) vals[k] = parseNum($('r-' + k).value);
+  if (!$('readDate').value) return { readings: null, errors: ['Укажите дату снятия показаний.'] };
+  if (KEYS.every(k => vals[k] === null)) {
+    return { readings: null, errors: ['Введите показания всех четырёх счётчиков' + (app.bill ? ' или отметьте «Показаний в этом месяце нет».' : '.')] };
+  }
+  const errors = KEYS.filter(k => vals[k] === null || Number.isNaN(vals[k])).map(k => 'Проверьте значение: ' + METER_NAME[k].toLowerCase() + '.');
+  return { readings: { date: $('readDate').value, ...vals }, errors };
+}
+
+function payload() {
+  const { readings, errors } = readingsFromForm();
+  const amount = parseNum($('adjAmount').value);
+  if (Number.isNaN(amount)) errors.push('Сумма корректировки — это число, например 500 или -500.');
+  return {
+    errors,
+    data: {
+      bill: app.bill, billFile: app.billFile, photos: [], readings, date: todayIso(),
+      recalcOverrides: app.recalcOverrides,
+      adjustment: amount ? { description: $('adjDesc').value.trim() || 'Корректировка', amount } : null,
+    },
+  };
+}
+
+$('back2').addEventListener('click', () => showStep(1));
+$('next2').addEventListener('click', () => preview($('readMsgs'), $('next2')));
+
+// ---------- step 3: the invoice ----------
+
+function renderRecalcs(inv) {
+  const box = $('recalcs');
+  if (!inv.recalcLines.length) { box.replaceChildren(); return; }
+  const rows = inv.recalcLines.map(r => {
+    const row = el('label', 'recalc');
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = r.included; cb.disabled = app.saved;
+    cb.addEventListener('change', () => { app.recalcOverrides[r.key] = cb.checked; preview($('invMsgs')); });
+    row.append(cb, el('span', '', `${monthName(r.month)} · ${r.service}${r.reason ? ' (' + r.reason + ')' : ''}: ${fmt(r.amount)} ₽`));
+    return row;
+  });
+  box.replaceChildren(el('h3', '', 'Перерасчёты из квитанции'),
+    el('p', 'muted', 'Поправки за прошлые периоды. Снимите галочку, если не хотите выставлять перерасчёт арендатору.'), ...rows);
+}
+
+/** Calculates the invoice; problems are shown in `msgBox` (step 2 or 3); a good result opens step 3. */
+async function preview(msgBox, button) {
+  invalidate();
+  const p = payload();
+  if (!p.data.bill && !p.data.readings && !p.errors.length) p.errors.push('Введите показания счётчиков — без них и без новой квитанции посчитать нечего.');
+  if (p.errors.length) { setList(msgBox, p.errors.map(t => [t, 'err'])); return; }
+  setList(msgBox, [['Считаю…', 'muted']]);
+  if (button) button.disabled = true;
+  try {
+    const res = await call('apiPreviewInvoice', p.data);
+    if (!res.invoice || res.errors.length) {
+      setList(msgBox, [...res.errors.map(t => [t, 'err']), ...res.warnings.map(t => [t, 'warn'])]);
+      return;
+    }
+    setList(msgBox, []);
+    $('invTotal').textContent = `Итого к оплате ${res.monthText}: ${fmt(res.invoice.total)} ₽`;
+    setList($('invMsgs'), res.warnings.map(t => [t, 'warn']));
+    renderRecalcs(res.invoice);
+    $('preview').hidden = false;
+    $('preview').srcdoc = res.html;
+    app.lastPreviewOk = true;
+    $('save').disabled = false;
+    if (app.step !== 3) showStep(3);
+  } catch (err) {
+    setList(msgBox, [['Ошибка: ' + errText(err), 'err']]);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+$('adjApply').addEventListener('click', () => preview($('invMsgs'), $('adjApply')));
+['adjDesc', 'adjAmount'].forEach(id => $(id).addEventListener('input', () => {
+  invalidate();
+  setList($('invMsgs'), [['Нажмите «Пересчитать», чтобы корректировка попала в счёт.', 'muted']]);
+}));
+$('back3').addEventListener('click', () => showStep(2));
+
+$('save').addEventListener('click', async () => {
+  if (!app.lastPreviewOk) return;
+  const p = payload();
+  p.data.photos = app.photos.map(({ name, meter, mimeType, base64 }) => ({ name, meter, mimeType, base64 }));
+  $('save').disabled = true; $('back3').disabled = true;
+  setList($('invMsgs'), [['Сохраняю счёт… не закрывайте страницу.', 'muted']]);
+  try {
+    const res = await call('apiSaveInvoice', p.data);
+    if (res.errors && res.errors.length) {
+      setList($('invMsgs'), res.errors.map(t => [t, 'err']));
+      $('save').disabled = false; $('back3').disabled = false;
+      return;
+    }
+    downloadBase64Pdf(res.pdfBase64, res.pdfName);
+    app.saved = true;
+    $('saveBar').hidden = true;
+    $('adjBox').hidden = true;
+    $('recalcs').querySelectorAll('input').forEach(cb => { cb.disabled = true; });
+    $('doneText').textContent = `Готово! Счёт ${$('invTotal').textContent.replace(/^Итого к оплате /, '')} сохранён. PDF-файл скачан — отправьте его арендатору.`;
+    const link = el('a', '', 'Папка счёта на Google Диске'); link.href = res.folderUrl; link.target = '_blank';
+    $('doneLinks').replaceChildren(link);
+    $('done').hidden = false;
+    setList($('invMsgs'), res.warnings.map(t => [t, 'warn']));
+    showStep(3);
+    app.state = await call('apiWizardState');
+    renderState();
+    if (app.pastLoaded) loadPast();
+  } catch (err) {
+    setList($('invMsgs'), [['Ошибка сохранения: ' + errText(err), 'err']]);
+    $('save').disabled = false; $('back3').disabled = false;
+  }
+});
+
+/** «Новый счёт»: back to step 1 with an empty form. */
+$('restart').addEventListener('click', () => {
+  Object.assign(app, { bill: null, billFile: null, photos: [], recalcOverrides: {}, lastPreviewOk: false, saved: false });
+  ['billFile', 'photos', 'adjDesc', 'adjAmount', ...KEYS.map(k => 'r-' + k)].forEach(id => { document.getElementById(id).value = ''; });
+  $('readDate').value = todayIso();
+  $('skipReadings').checked = false;
+  applySkipReadings();
+  ['photoGrid', 'readMsgs', 'invMsgs', 'recalcs'].forEach(id => document.getElementById(id).replaceChildren());
+  $('invTotal').textContent = '';
+  $('preview').hidden = true; $('preview').srcdoc = '';
+  $('done').hidden = true; $('saveBar').hidden = false; $('adjBox').hidden = false; $('adjBox').open = false;
+  $('back3').disabled = false; $('next1').disabled = true;
+  invalidate();
+  renderPrevReadings(); renderMonthHint(); renderStart();
+  showStep(1);
+});
+
+// ---------- past invoices (collapsed) ----------
+
+$('past').addEventListener('toggle', () => { if ($('past').open && !app.pastLoaded) loadPast(); });
+
+async function loadPast() {
+  app.pastLoaded = true;
+  try {
+    const list = await call('apiListInvoices');
+    $('pastTitle').textContent = `Прошлые счета (${list.length})`;
+    if (!list.length) { $('pastList').className = 'muted'; $('pastList').textContent = 'Счетов пока нет.'; return; }
+    $('pastList').className = '';
+    $('pastList').replaceChildren(...list.map(pastItem));
+  } catch (err) {
+    app.pastLoaded = false;
+    $('pastList').className = 'err'; $('pastList').textContent = 'Не удалось загрузить список: ' + errText(err);
+  }
+}
+
+/** One past invoice: collapsed; opening it shows the invoice itself; a button downloads the PDF. */
+function pastItem(item) {
+  const d = el('details', 'inv');
+  const s = el('summary');
+  s.append(el('span', '', 'Счёт ' + item.title), el('span', 'sum', item.totalText), el('span', 'muted per', 'Показания ' + item.period));
+  const msg = el('div', 'muted', 'Загрузка…');
+  const frame = el('iframe'); frame.hidden = true; frame.title = 'Счёт ' + item.title;
+  const actions = el('div', 'nav');
+  const btn = el('button', 'secondary', 'Скачать PDF'); btn.type = 'button';
+  const btnMsg = el('span', '');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; btnMsg.className = 'muted'; btnMsg.textContent = 'Готовлю PDF…';
+    try {
+      const res = await call('apiInvoicePdf', item.id);
+      if (res.errors && res.errors.length) { btnMsg.className = 'err'; btnMsg.textContent = res.errors.join('; '); }
+      else { downloadBase64Pdf(res.pdfBase64, res.pdfName); btnMsg.textContent = ''; }
+    } catch (err) { btnMsg.className = 'err'; btnMsg.textContent = 'Ошибка: ' + errText(err); }
+    btn.disabled = false;
+  });
+  actions.append(btn, btnMsg);
+  if (item.pdf && /^https:\/\//.test(item.pdf)) {
+    const a = el('a', '', 'Открыть на Диске'); a.href = item.pdf; a.target = '_blank';
+    actions.append(a);
+  }
+  let loaded = false;
+  d.addEventListener('toggle', async () => {
+    if (!d.open || loaded) return;
+    loaded = true;
+    try {
+      const res = await call('apiInvoiceHtml', item.id);
+      if (res.errors && res.errors.length) throw new Error(res.errors.join('; '));
+      frame.srcdoc = res.html; frame.hidden = false; msg.textContent = '';
+    } catch (err) {
+      loaded = false;
+      msg.className = 'err'; msg.textContent = 'Не удалось показать счёт: ' + errText(err);
+    }
+  });
+  d.append(s, msg, frame, actions);
+  return d;
+}
+
+// ---------- settings ----------
+
+$('s-save').addEventListener('click', async () => {
+  $('s-msg').textContent = 'Сохраняю…';
+  try {
+    const s = await call('apiSaveSettings', { apiKey: $('s-key').value, model: $('s-model').value, footer: $('s-footer').value });
+    $('s-key').value = '';
+    app.state.settings = s; renderState();
+    $('s-msg').textContent = 'Сохранено.';
+  } catch (err) { $('s-msg').textContent = 'Ошибка: ' + errText(err); }
+});
+
+// ---------- start ----------
+
+$('readDate').value = todayIso();
+showStep(1);
+call('apiWizardState').then(s => { app.state = s; renderState(); renderStart(); })
+  .catch(err => { $('state').className = 'err'; $('state').textContent = 'Не удалось загрузить данные: ' + errText(err) + '. Обновите страницу.'; });
+</script>
