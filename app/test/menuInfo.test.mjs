@@ -147,13 +147,16 @@ function openSheetAs({ me, owner, ownerThrows = false, uiThrows = false }) {
   };
   g.HtmlService = { createHtmlOutput: html => ({ html, setWidth(w) { this.w = w; return this; }, setHeight(h) { this.h = h; return this; } }) };
   g.env = name => (name === 'WEBAPP_DEPLOYMENT_ID' ? 'DEPLOY123' : 'x');
-  g.onOpen();
-  return { shown, calls };
+  g.onOpen(); // the simple trigger: builds the menu
+  const shownByOnOpen = shown.length;
+  g.welcomeOnOpen(); // the installable trigger: the welcome window
+  return { shown, calls, shownByOnOpen };
 }
 
-test('the owner gets the app window when the sheet opens (modeless, with the link)', () => {
-  const { shown, calls } = openSheetAs({ me: 'Owner@Example.com', owner: 'owner@example.com' });
+test('the owner gets the app window from the installable trigger (modeless, with the link); the simple onOpen shows none', () => {
+  const { shown, calls, shownByOnOpen } = openSheetAs({ me: 'Owner@Example.com', owner: 'owner@example.com' });
   assert.deepEqual([...calls], ['menu']);
+  assert.equal(shownByOnOpen, 0, 'a simple trigger is not allowed to show dialogs');
   assert.equal(shown.length, 1);
   assert.equal(shown[0].title, 'RKS — счёт арендатору');
   assert.ok(shown[0].html.includes('https://script.google.com/macros/s/DEPLOY123/exec'));

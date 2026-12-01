@@ -7,7 +7,9 @@ function onOpen() {
   var menu = SpreadsheetApp.getUi().createMenu('RKS');
   MENU_ITEMS.forEach(function (item) { menu.addItem(item.title, item.fn); });
   menu.addSeparator().addItem(MENU_HELP_ITEM.title, MENU_HELP_ITEM.fn).addToUi();
-  showWelcomeToOwner_();
+  // No dialog here: a simple onOpen trigger runs with limited permissions and Google refuses to show one
+  // («Specified permissions are not sufficient to call Ui.showModelessDialog»). The welcome window comes from
+  // the installable trigger below, welcomeOnOpen.
 }
 
 /**
@@ -24,8 +26,12 @@ function isOwnerNow_() {
   }
 }
 
-/** A window with the link to the app, when the owner opens the sheet. Never breaks opening the sheet. */
-function showWelcomeToOwner_() {
+/**
+ * Handler of an INSTALLABLE «On open» trigger (Apps Script → Triggers → function welcomeOnOpen, event source
+ * «From spreadsheet», event type «On open»). Unlike the simple onOpen it has full permissions, so it can show a
+ * window: a small modeless one with a button to the app, only for the owner. Never breaks opening the sheet.
+ */
+function welcomeOnOpen() {
   try {
     if (!isOwnerNow_()) return;
     var html = HtmlService.createHtmlOutput(welcomeDialogHtml(webAppUrl())).setWidth(440).setHeight(200);
