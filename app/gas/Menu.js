@@ -34,7 +34,9 @@ function isOwnerNow_() {
 function welcomeOnOpen() {
   try {
     if (!isOwnerNow_()) return;
-    var html = HtmlService.createHtmlOutput(welcomeDialogHtml(webAppUrl())).setWidth(440).setHeight(200);
+    // With the new version released, the window offers both; «помощник» is the default.
+    var newUrl = wizardUrl();
+    var html = HtmlService.createHtmlOutput(welcomeDialogHtml(webAppUrl(), newUrl)).setWidth(440).setHeight(newUrl ? 250 : 200);
     SpreadsheetApp.getUi().showModelessDialog(html, 'RKS — счёт арендатору');
   } catch (e) {
     // The menu is already there; a missing welcome window is not worth an error on every open.
@@ -70,6 +72,10 @@ function menuOpenApp() {
   runMenuItem_('menuOpenApp', function () {
     return { ok: true, lines: ['Ссылка на приложение готова.'], link: { url: webAppUrl(), text: 'Открыть приложение RKS' } };
   });
+}
+
+function menuOpenWizard() {
+  runMenuItem_('menuOpenWizard', function () { return openWizardOutcome(wizardUrl()); });
 }
 
 function menuRebuildReport() {

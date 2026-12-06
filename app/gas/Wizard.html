@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include('WizardStyles'); ?>
+</head>
+<body>
+<div id="busy" class="busy" role="status" aria-live="polite"><div class="busy-box"><span class="spinner"></span><span id="busyText">Загружаю данные…</span></div></div>
+<main>
+  <h1>Счёт арендатору</h1>
+  <p class="beta">Новая версия (проба). Старая работает как раньше: меню RKS → «Открыть приложение».</p>
+  <div id="state" class="muted">Загрузка…</div>
+
+  <ol class="stepper">
+    <li id="tab-1"><button type="button" id="go-1"><span class="num">1</span> Квитанция</button></li>
+    <li id="tab-2"><button type="button" id="go-2"><span class="num">2</span> Показания</button></li>
+    <li id="tab-3"><button type="button" id="go-3"><span class="num">3</span> Счёт</button></li>
+  </ol>
+
+  <section id="step-1" class="step">
+    <h2>Шаг 1 из 3. Квитанция за квартиру</h2>
+    <div class="howto">
+      <p><b>Что сделать.</b> Загрузите PDF-файл квитанции за квартиру (ЕПД) за последний месяц — её присылают раз в месяц
+        по почте или в личном кабинете. Ниже появятся тарифы: по ним посчитается счёт арендатору.</p>
+      <p>Новой квитанции ещё нет? Нажмите «Новой квитанции нет» — возьмём тарифы из последней загруженной.</p>
+    </div>
+    <label for="billFile">Файл квитанции (PDF)</label>
+    <input type="file" id="billFile" accept="application/pdf,.pdf">
+    <div id="pending" class="muted"></div>
+    <div id="billStatus"></div>
+    <div id="tariffs"></div>
+    <div class="nav">
+      <button type="button" class="secondary" id="skipBill" disabled>Новой квитанции нет</button>
+      <button type="button" id="next1" disabled>Далее: показания →</button>
+    </div>
+  </section>
+
+  <section id="step-2" class="step" hidden>
+    <h2>Шаг 2 из 3. Показания счётчиков</h2>
+    <div class="howto">
+      <p><b>Что сделать.</b></p>
+      <ol>
+        <li>Укажите дату, когда сняты показания.</li>
+        <li>Загрузите 4 фото счётчиков: холодная вода, горячая вода, электричество днём (T1) и ночью (T2).
+          Цифры распознаются сами — это занимает до минуты.</li>
+        <li>Сверьте цифры с фото и при необходимости исправьте. Под каждым полем — прошлые показания и расход.</li>
+      </ol>
+    </div>
+    <label for="readDate">Дата снятия показаний</label>
+    <input type="date" id="readDate">
+    <div id="monthHint" class="muted"></div>
+    <label for="photos">Фото счётчиков (можно выбрать сразу все 4)</label>
+    <input type="file" id="photos" accept="image/*" multiple>
+    <div id="photoGrid" class="photos"></div>
+    <div class="grid4">
+      <div><label for="r-cold">Холодная вода, м³</label><input type="text" inputmode="decimal" id="r-cold"><div class="prev" id="p-cold"></div></div>
+      <div><label for="r-hot">Горячая вода, м³</label><input type="text" inputmode="decimal" id="r-hot"><div class="prev" id="p-hot"></div></div>
+      <div><label for="r-day">Электричество днём (T1), кВт·ч</label><input type="text" inputmode="decimal" id="r-day"><div class="prev" id="p-day"></div></div>
+      <div><label for="r-night">Электричество ночью (T2), кВт·ч</label><input type="text" inputmode="decimal" id="r-night"><div class="prev" id="p-night"></div></div>
+    </div>
+    <label class="check"><input type="checkbox" id="skipReadings"> Показаний в этом месяце нет — посчитать только по квитанции</label>
+    <div id="skipHint" class="muted"></div>
+    <ul id="readMsgs" class="msgs"></ul>
+    <div class="nav">
+      <button type="button" class="secondary" id="back2">← Назад</button>
+      <button type="button" id="next2">Далее: посчитать счёт →</button>
+    </div>
+  </section>
+
+  <section id="step-3" class="step" hidden>
+    <h2>Шаг 3 из 3. Счёт арендатору</h2>
+    <div class="howto">
+      <p><b>Что сделать.</b> Проверьте счёт — ниже он показан так, как его увидит арендатор. Если всё верно, нажмите
+        «Сохранить и скачать PDF»: счёт сохранится в таблицу и на Google Диск, а PDF-файл скачается — его можно
+        отправить арендатору.</p>
+    </div>
+    <p id="invTotal" class="total"></p>
+    <ul id="invMsgs" class="msgs"></ul>
+    <div id="recalcs"></div>
+    <details id="adjBox">
+      <summary>Добавить корректировку (необязательно)</summary>
+      <p class="muted">Например, долг с прошлого месяца или скидка. Сумма со знаком минус — в пользу арендатора.</p>
+      <label for="adjDesc">За что</label>
+      <input type="text" id="adjDesc" placeholder="Например: перенос с прошлого месяца">
+      <label for="adjAmount">Сумма, ₽</label>
+      <input type="text" inputmode="decimal" id="adjAmount" placeholder="Например: 500 или -500">
+      <div class="nav"><button type="button" class="secondary" id="adjApply">Пересчитать</button></div>
+    </details>
+    <iframe id="preview" title="Счёт арендатору" hidden></iframe>
+    <div id="saveBar">
+      <p class="muted">Счёт сохранится по-настоящему — так же, как в старой версии.</p>
+      <div class="nav">
+        <button type="button" class="secondary" id="back3">← Назад</button>
+        <button type="button" id="save" disabled>Сохранить и скачать PDF</button>
+      </div>
+    </div>
+    <div id="done" class="done" hidden>
+      <p id="doneText" class="ok"></p>
+      <p id="doneLinks"></p>
+      <div class="nav"><button type="button" id="restart">Новый счёт</button></div>
+    </div>
+  </section>
+
+  <details id="past">
+    <summary id="pastTitle">Прошлые счета</summary>
+    <p class="muted">Нажмите на счёт, чтобы посмотреть его, или скачайте PDF.</p>
+    <div id="pastList" class="muted">Загрузка…</div>
+  </details>
+
+  <details id="settings">
+    <summary>Настройки (для владельца)</summary>
+    <label for="s-key">Ключ Gemini (для распознавания фото)</label>
+    <input type="password" id="s-key" autocomplete="off" placeholder="не меняется, если оставить пустым">
+    <div id="s-keyState" class="muted"></div>
+    <label for="s-model">Модель</label>
+    <input type="text" id="s-model">
+    <label for="s-footer">Текст внизу счёта (например, реквизиты для оплаты)</label>
+    <textarea id="s-footer" rows="3"></textarea>
+    <div class="nav"><button type="button" class="secondary" id="s-save">Сохранить настройки</button><span id="s-msg" class="muted"></span></div>
+  </details>
+</main>
+<script>
+  // If the page script never starts (no network, a blocked library), the loading window says so after 30 s.
+  setTimeout(function () {
+    if (window.__rksReady) return;
+    var t = document.getElementById('busyText');
+    if (t) t.textContent = 'Страница не загрузилась. Обновите страницу (F5) или попробуйте позже.';
+  }, 30000);
+</script>
+<?!= include('WizardClient'); ?>
+</body>
+</html>

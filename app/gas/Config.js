@@ -14,6 +14,12 @@ function webAppUrl() {
   return 'https://script.google.com/macros/s/' + env('WEBAPP_DEPLOYMENT_ID') + '/exec';
 }
 
+/** Link to the wizard on its own (beta) deployment, or null while WIZARD_DEPLOYMENT_ID is not set. Never throws. */
+function wizardUrl() {
+  var id = typeof ENV !== 'undefined' && ENV ? ENV.WIZARD_DEPLOYMENT_ID : '';
+  return id ? 'https://script.google.com/macros/s/' + id + '/exec?ui=wizard' : null;
+}
+
 var TAB = {
   readings: 'Показания',
   bills: 'ЕПД',

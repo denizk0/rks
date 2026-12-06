@@ -9,6 +9,13 @@ var MENU_ITEMS = [
     result: 'Окно со ссылкой на приложение. Нажмите на неё — приложение откроется в новой вкладке.',
   },
   {
+    title: 'Открыть новую версию (помощник)', fn: 'menuOpenWizard',
+    what: 'Показывает ссылку на новую версию приложения — пошаговый помощник: квитанция и тарифы, показания счётчиков, '
+      + 'счёт арендатору, с подсказками на каждом шаге. Старая версия остаётся в пункте «Открыть приложение». '
+      + 'Счета, сохранённые в новой версии, — настоящие, как в старой.',
+    result: 'Окно со ссылкой на новую версию. Нажмите на неё — помощник откроется в новой вкладке.',
+  },
+  {
     title: 'Перестроить отчёт', fn: 'menuRebuildReport',
     what: 'Заново строит вкладку «Отчёт» по данным вкладок «ЕПД» и «Начисления»: по каждому месяцу — сколько начислено по ЕПД, '
       + 'сколько из этого оплачивает арендатор и сколько собственник, доля арендатора; итоги по годам и две диаграммы. '
@@ -68,8 +75,9 @@ function menuDialogHtml(info, outcome) {
  * The small window shown to the owner when the spreadsheet opens: a link to the app and where to find it later.
  * It does not block the sheet (Menu.js shows it modeless).
  */
-function welcomeDialogHtml(url) {
+function welcomeDialogHtml(url, newUrl) {
   var e = escapeHtml_;
+  if (newUrl) return welcomeChoiceHtml_(url, newUrl);
   return ['<div style="' + MENU_DIALOG_STYLE_ + '">',
     '<p style="margin:0 0 12px">Здесь вы выставляете счёт арендатору: загружаете квитанцию ЕПД и фото счётчиков, '
       + 'проверяете цифры и скачиваете счёт.</p>',
@@ -78,6 +86,26 @@ function welcomeDialogHtml(url) {
       + 'onclick="setTimeout(function(){google.script.host.close()},500)">Открыть приложение RKS</a></p>',
     '<p style="margin:0;font-size:12px;color:#5f6368">Окно можно просто закрыть — таблицу оно не блокирует. '
       + 'Ссылка всегда есть в меню RKS → «Открыть приложение».</p>',
+    '</div>'].join('');
+}
+
+/**
+ * The welcome window once the new version is released: «помощник» is the default (big button, has the focus, so
+ * Enter opens it); the old page is a small link under it.
+ */
+function welcomeChoiceHtml_(oldUrl, newUrl) {
+  var e = escapeHtml_;
+  var close = 'onclick="setTimeout(function(){google.script.host.close()},500)"';
+  return ['<div style="' + MENU_DIALOG_STYLE_ + '">',
+    '<p style="margin:0 0 12px">Здесь вы выставляете счёт арендатору. Помощник проведёт по шагам: квитанция, '
+      + 'показания счётчиков, счёт — с подсказками на каждом шаге.</p>',
+    '<p style="margin:0 0 10px"><a href="' + e(newUrl) + '" target="_blank" autofocus style="display:inline-block;'
+      + 'padding:10px 16px;background:#1a73e8;color:#fff;text-decoration:none;border-radius:4px;font-weight:bold" '
+      + close + '>Открыть помощник (новая версия)</a></p>',
+    '<p style="margin:0 0 12px"><a href="' + e(oldUrl) + '" target="_blank" style="color:#1a73e8" ' + close
+      + '>Старая версия</a> <span style="color:#5f6368">— прежняя страница, всё на одном экране</span></p>',
+    '<p style="margin:0;font-size:12px;color:#5f6368">Окно можно просто закрыть — таблицу оно не блокирует. '
+      + 'Обе ссылки есть в меню RKS: «Открыть новую версию (помощник)» и «Открыть приложение».</p>',
     '</div>'].join('');
 }
 
@@ -143,4 +171,14 @@ function rebuildCatalogOutcome(r) {
   if (r.archive) lines.push('Из них только в папке «Архив»: ' + r.archive + '.');
   lines.push('Подробности — во вкладке «Файлы».');
   return { ok: true, lines: lines };
+}
+
+/** «Открыть новую версию (помощник)»: the beta link, or a note that the new version has not been released yet. */
+function openWizardOutcome(url) {
+  if (!url) {
+    return { ok: false, lines: ['Новая версия ещё не выпущена: нет WIZARD_DEPLOYMENT_ID (npm run deploy:beta, см. README). '
+      + 'Пользуйтесь пунктом «Открыть приложение».'] };
+  }
+  return { ok: true, lines: ['Ссылка на новую версию готова. Старая версия — в пункте «Открыть приложение».'],
+    link: { url: url, text: 'Открыть новую версию RKS' } };
 }

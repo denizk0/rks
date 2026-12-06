@@ -7,6 +7,7 @@
     "env": "node tools/make-env.mjs",
     "push": "node tools/make-env.mjs && clasp push -f",
     "deploy": "node tools/deploy.mjs",
+    "deploy:beta": "node tools/deploy-beta.mjs",
     "history": "node tools/build-history.mjs",
     "inbox": "node tools/make-inbox-manifest.mjs",
     "secrets": "node tools/make-secrets.mjs",

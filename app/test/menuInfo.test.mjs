@@ -8,13 +8,13 @@ const items = () => [...g.MENU_ITEMS];
 
 test('every menu item has a title, an explanation, a result description and a handler function', () => {
   assert.deepEqual(items().map(i => i.title),
-    ['Открыть приложение', 'Перестроить отчёт', 'Самопроверка отчёта', 'Обновить список файлов']);
+    ['Открыть приложение', 'Открыть новую версию (помощник)', 'Перестроить отчёт', 'Самопроверка отчёта', 'Обновить список файлов']);
   for (const item of [...items(), g.MENU_HELP_ITEM]) {
     assert.ok(item.what.length > 40, item.title + ': what');
     assert.ok(item.result.length > 10, item.title + ': result');
     assert.equal(typeof g[item.fn], 'function', item.title + ': ' + item.fn);
   }
-  assert.equal(new Set([...items(), g.MENU_HELP_ITEM].map(i => i.fn)).size, 5);
+  assert.equal(new Set([...items(), g.MENU_HELP_ITEM].map(i => i.fn)).size, 6);
 });
 
 test('onOpen builds the menu from the same list, then a separator and the help item', () => {
@@ -28,13 +28,14 @@ test('onOpen builds the menu from the same list, then a separator and the help i
   g.onOpen();
   assert.deepEqual(calls.map(c => c.join('|')), [
     'menu|RKS',
-    'item|Открыть приложение|menuOpenApp', 'item|Перестроить отчёт|menuRebuildReport',
+    'item|Открыть приложение|menuOpenApp', 'item|Открыть новую версию (помощник)|menuOpenWizard',
+    'item|Перестроить отчёт|menuRebuildReport',
     'item|Самопроверка отчёта|menuSelfCheck', 'item|Обновить список файлов|menuRebuildCatalog',
     'separator', 'item|Справка по меню|menuHelp', 'added']);
 });
 
 test('menuDialogHtml shows the explanation and the result; text is escaped', () => {
-  const info = g.MENU_ITEMS[1];
+  const info = g.MENU_ITEMS[2];
   const html = g.menuDialogHtml(info, { ok: true, lines: ['Готово <b>2</b> & всё'] });
   assert.ok(!html.includes('<h3'), 'the window title names the item, the body does not repeat it');
   assert.ok(html.includes('Что делает этот пункт'));
@@ -169,6 +170,34 @@ test('anybody who is not the owner, or whose identity is unknown, gets the menu 
     const { shown, calls } = openSheetAs(who);
     assert.equal(shown.length, 0, JSON.stringify(who));
     assert.deepEqual([...calls], ['menu'], 'the menu is still built: ' + JSON.stringify(who));
+  }
+});
+
+test('welcomeDialogHtml with the new version: «помощник» is the default button, the old version is a small link', () => {
+  const html = g.welcomeDialogHtml('https://script.google.com/macros/s/OLD/exec', 'https://script.google.com/macros/s/NEW/exec?ui=wizard&x="1"');
+  const newAt = html.indexOf('href="https://script.google.com/macros/s/NEW/exec?ui=wizard&amp;x=&quot;1&quot;"');
+  const oldAt = html.indexOf('href="https://script.google.com/macros/s/OLD/exec"');
+  assert.ok(newAt > 0 && oldAt > 0, 'both links');
+  assert.ok(newAt < oldAt, 'the new version comes first');
+  assert.ok(html.includes('Открыть помощник (новая версия)'));
+  assert.ok(html.includes('Старая версия'));
+  assert.ok(/<a [^>]*autofocus[^>]*>Открыть помощник/.test(html), 'the new version has the focus: Enter opens it');
+  assert.ok(!/<a [^>]*autofocus[^>]*>Старая версия/.test(html));
+  assert.ok(html.includes('«Открыть новую версию (помощник)»') && html.includes('«Открыть приложение»'), 'where to find both later');
+  assert.ok(!html.includes('Открыть приложение RKS</a>'), 'no old-style single button');
+});
+
+test('the owner gets the choice when the new version is released; without it the window is as before', () => {
+  const saved = g.ENV;
+  g.ENV = { ...saved, WIZARD_DEPLOYMENT_ID: 'BETA9' };
+  try {
+    const { shown } = openSheetAs({ me: 'owner@example.com', owner: 'owner@example.com' });
+    assert.equal(shown.length, 1);
+    assert.ok(shown[0].html.includes('https://script.google.com/macros/s/BETA9/exec?ui=wizard'));
+    assert.ok(shown[0].html.includes('https://script.google.com/macros/s/DEPLOY123/exec'));
+    assert.deepEqual([shown[0].w, shown[0].h], [440, 250]);
+  } finally {
+    g.ENV = saved;
   }
 });
 

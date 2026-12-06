@@ -5,10 +5,40 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dis
 const $ = id => document.getElementById(id);
 const METER_LABEL = { cold: 'ХВС', hot: 'ГВС', day: 'T1 (день)', night: 'T2 (ночь)' };
 const app = { state: null, bill: null, billFile: null, photos: [], recalcOverrides: {}, lastPreviewOk: false };
+window.__rksReady = true; // the page script runs (Index.html's 30 s fallback stays quiet)
+
+// Loading window (#busy): open while the page waits — for the server, the PDF reader or the photos.
+// Nested waits keep it open and show the text of the latest one.
+const busyTexts = [];
+function showBusy() {
+  $('busy').hidden = !busyTexts.length;
+  if (busyTexts.length) $('busyText').textContent = busyTexts[busyTexts.length - 1];
+}
+async function busy(text, work) {
+  busyTexts.push(text);
+  showBusy();
+  try {
+    return await work();
+  } finally {
+    busyTexts.splice(busyTexts.lastIndexOf(text), 1);
+    showBusy();
+  }
+}
+
+const BUSY_TEXT = {
+  apiGetState: 'Загружаю данные…',
+  apiParseBill: 'Читаю квитанцию…',
+  apiReadMeters: 'Распознаю цифры на фото… это может занять до минуты.',
+  apiPreviewInvoice: 'Считаю счёт…',
+  apiSaveInvoice: 'Сохраняю счёт… не закрывайте страницу.',
+  apiSaveSettings: 'Сохраняю настройки…',
+  apiListInvoices: 'Загружаю прошлые счета…',
+  apiInvoicePdf: 'Готовлю PDF…',
+};
 
 function call(fn, ...args) {
-  return new Promise((resolve, reject) =>
-    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+  return busy(BUSY_TEXT[fn] || 'Загружаю…', () => new Promise((resolve, reject) =>
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args)));
 }
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -109,8 +139,10 @@ $('billFile').addEventListener('change', async e => {
   if (!file) { $('billInfo').textContent = 'Необязательно, если новой квитанции нет.'; return; }
   $('billInfo').textContent = 'Разбираю квитанцию…';
   try {
-    const [items, base64] = await Promise.all([pdfItems(file), fileToBase64(file)]);
-    const res = await call('apiParseBill', items);
+    const [base64, res] = await busy('Читаю квитанцию…', async () => {
+      const [items, b64] = await Promise.all([pdfItems(file), fileToBase64(file)]);
+      return [b64, await call('apiParseBill', items)];
+    });
     if (res.error) { $('billInfo').className = 'err'; $('billInfo').textContent = 'Не удалось разобрать ЕПД: ' + res.error; return; }
     app.billFile = { name: file.name, base64 };
     const b = res.bill;
@@ -143,7 +175,7 @@ $('photos').addEventListener('change', async e => {
   $('photoGrid').replaceChildren();
   if (!files.length) return;
   setList($('readMsgs'), [['Готовлю фото…', 'muted']]);
-  app.photos = await Promise.all(files.map(shrinkPhoto));
+  app.photos = await busy('Готовлю фото…', () => Promise.all(files.map(shrinkPhoto)));
   $('photoGrid').replaceChildren(...app.photos.map((p, i) => {
     const f = document.createElement('figure');
     const img = document.createElement('img'); img.src = p.url; img.alt = 'Фото ' + (i + 1);
@@ -315,6 +347,7 @@ async function loadPast() {
 }
 
 $('readDate').value = todayIso();
-call('apiGetState').then(s => { app.state = s; renderState(); loadPast(); })
+// The loading window stays up until the state and the past invoices are both here.
+busy('Загружаю данные…', async () => { app.state = await call('apiGetState'); renderState(); await loadPast(); })
   .catch(err => { $('state').className = 'err'; $('state').textContent = 'Не удалось загрузить состояние: ' + (err.message || err); });
 </script>
