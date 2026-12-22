@@ -1,4 +1,4 @@
-// The wizard page (Wizard.html + WizardClient.html) runs only in the browser; check what can be checked here:
+// The app page (Wizard.html + WizardClient.html) runs only in the browser; check what can be checked here:
 // the script parses, every element it looks up exists, the three steps each explain what to do,
 // and past invoices and settings start collapsed.
 import { test } from 'node:test';
@@ -36,10 +36,9 @@ test('every element the script looks up exists in Wizard.html', () => {
   }
 });
 
-test('Wizard.html pulls in its own styles and script, not the old page files', () => {
+test('Wizard.html pulls in its styles and script', () => {
   assert.ok(page.includes("include('WizardStyles')"));
   assert.ok(page.includes("include('WizardClient')"));
-  assert.ok(!page.includes("include('Client')"));
 });
 
 test('three steps, each with a «what to do» explanation', () => {
@@ -58,7 +57,7 @@ test('past invoices, old bills and settings start collapsed', () => {
   }
 });
 
-test('pdf.js is the same pinned version as the old page and the Node tests', () => {
+test('pdf.js is the same pinned version as the Node tests', () => {
   assert.ok(script.includes('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs'));
 });
 

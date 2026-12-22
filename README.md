@@ -25,10 +25,9 @@ the implementation plan in [`docs/superpowers/plans/`](docs/superpowers/plans/).
 4. [Setup from scratch](#setup-from-scratch)
 5. [Deployment (shipping a change)](#deployment-shipping-a-change)
 6. [Monthly use](#monthly-use)
-7. [Wizard (beta)](#wizard-beta)
-8. [Settings and secrets](#settings-and-secrets)
-9. [Tests and local tools](#tests-and-local-tools)
-10. [Troubleshooting](#troubleshooting)
+7. [Settings and secrets](#settings-and-secrets)
+8. [Tests and local tools](#tests-and-local-tools)
+9. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -80,15 +79,12 @@ rks/
     │   ├── Menu.js             #   «RKS» spreadsheet menu: runs each item and shows «what it does / result»
     │   ├── MenuInfo.js         #   menu texts (what each item does) and the result dialogs (pure)
     │   ├── History.js          #   one-time `importHistory` (run from the editor)
-    │   ├── WizardApi.js        #   the wizard: step-1 tariffs, bill status in plain words, saved invoice HTML (+ read-only api*)
+    │   ├── WizardApi.js        #   step-1 tariffs, bill status in plain words, saved invoice HTML (+ read-only api*)
     │   ├── BillImport.js       #   «Старые квитанции»: which uploaded ЕПД are new + the two endpoints that store them
     │   │   ── web page ──
-    │   ├── Index.html          #   page markup (3 steps, past invoices, settings)
-    │   ├── Client.html         #   page script: pdf.js, photo resize, calls to api*
-    │   ├── Styles.html         #   page styles
-    │   ├── Wizard.html         #   the wizard (beta, ?ui=wizard): 3 steps with explanations, past invoices, settings
-    │   ├── WizardClient.html   #   wizard script (helpers copied from Client.html)
-    │   ├── WizardStyles.html   #   wizard styles
+    │   ├── Wizard.html         #   page markup: 3 steps with explanations, past invoices, old bills, settings
+    │   ├── WizardClient.html   #   page script: pdf.js, photo resize, calls to api*
+    │   ├── WizardStyles.html   #   page styles
     │   │   ── generated, not in git ──
     │   ├── Env.js              #   `npm run env` → `var ENV = {...}` (sheet ID, deployment ID, serials)
     │   ├── HistoryData.js      #   `npm run history` → data for `importHistory`
@@ -98,7 +94,6 @@ rks/
     └── tools/
         ├── make-env.mjs        # builds gas/Env.js and .clasp.json from ../.env (prints key names only)
         ├── deploy.mjs          # make-env + clasp push + update the web app deployment
-        ├── deploy-beta.mjs     # make-env + checks + clasp push + update the wizard's own (beta) deployment
         ├── build-history.mjs   # builds gas/HistoryData.js from data/ + inbox/bills
         ├── make-inbox-manifest.mjs  # builds gas/InboxManifest.js from the dated folders of ../inbox
         ├── make-secrets.mjs    # builds gas/Secrets.js from ../.env (prints key names only)
@@ -113,7 +108,7 @@ rks/
 ```mermaid
 flowchart LR
   subgraph Browser["Browser — phone or PC"]
-    UI["Index.html + Client.html<br/>pdf.js 4.10.38 reads the EPD<br/>photos resized to ≤1600 px"]
+    UI["Wizard.html + WizardClient.html<br/>pdf.js 4.10.38 reads the EPD<br/>photos resized to ≤1600 px"]
   end
   subgraph GAS["Apps Script project, bound to the sheet"]
     API["Api.js<br/>doGet · api* endpoints"]
@@ -137,7 +132,7 @@ flowchart LR
 
 ### Layers
 
-- **Client** (`Index.html`, `Client.html`, `Styles.html`; the wizard: `Wizard.html`, `WizardClient.html`, `WizardStyles.html`). Plain HTML/JS with no framework. `doGet` serves the old page by default and the wizard with `?ui=wizard`.
+- **Client** (`Wizard.html`, `WizardClient.html`, `WizardStyles.html`). One page, plain HTML/JS with no framework.
   - **Bill:** the browser parses the EPD PDF with pdf.js (pinned to `4.10.38`, the same version as the Node tests) and sends only the first page's text items `{str, x, y, w}` to the server.
   - **Photos:** shrunk to at most 1600 px, saved as JPEG and sent as base64.
 - **Pure logic.** All calculation, parsing and formatting. These files don't touch any Google service. That's why `npm test` can load them into one Node `vm` context, the same single global scope Apps Script gives `.js` files (see `test/gas-context.mjs`).
@@ -148,18 +143,16 @@ flowchart LR
 
 | Endpoint | What it does |
 |---|---|
-| `apiGetState()` | last readings, last invoice, bills not yet invoiced, settings summary |
-| `apiParseBill(items)` | EPD text items → bill, plus flags: already stored / already invoiced / billable |
+| `apiWizardState()` | last readings, last invoice, bills not yet invoiced, the latest bill's tariffs, invoice count, settings summary |
+| `apiWizardParseBill(items)` | EPD text items → bill, flags (stored / invoiced / billable), its status in plain words, tariffs, the month the invoice takes tariffs from, other unbilled months |
 | `apiReadMeters({images, date})` | Gemini reads the 4 meters → values, doubts, checks vs. last readings |
 | `apiPreviewInvoice(payload)` | computes the invoice and returns its HTML; nothing is written |
 | `apiSaveInvoice(payload)` | recomputes, writes everything, returns the PDF (see below) |
 | `apiListInvoices()` / `apiInvoicePdf(id)` | past invoices; rebuilds any invoice's PDF from the sheet |
 | `apiSaveSettings(s)` | Gemini key, model, invoice footer text |
-| `apiWizardState()` | wizard: `apiGetState` plus the latest bill's tariffs (`wizardTariffs`) and the invoice count |
-| `apiWizardParseBill(items)` | wizard: `apiParseBill` plus the bill status in plain words, its tariffs, the month the invoice takes tariffs from, other unbilled months |
-| `apiInvoiceHtml(id)` | wizard: a saved invoice's HTML (same view as its PDF) for the collapsed past invoices |
-| `apiCheckOldBills(files)` | wizard: what would happen with each uploaded old bill (new, already stored, duplicate, unreadable); writes nothing |
-| `apiSaveOldBills(files)` | wizard: stores the new months in «ЕПД» and Drive under the script lock, no invoice; a stored month is never touched |
+| `apiInvoiceHtml(id)` | a saved invoice's HTML (same view as its PDF) for the collapsed past invoices |
+| `apiCheckOldBills(files)` | what would happen with each uploaded old bill (new, already stored, duplicate, unreadable); writes nothing |
+| `apiSaveOldBills(files)` | stores the new months in «ЕПД» and Drive under the script lock, no invoice; a stored month is never touched |
 
 ### What «Сохранить» (save) does
 
@@ -445,19 +438,25 @@ Open the app from the sheet («RKS → Открыть приложение») or
 **Loading window.** Whenever the page waits — for the first data, the bill, the photos, the calculation, the save, a
 PDF — a window with a spinner covers it and says what is happening («Загружаю данные…», «Считаю счёт…» …); the page
 can't be clicked until it closes. If the page script never starts, after 30 s the window says to reload the page.
-The same window is in «помощник». Texts: `BUSY_TEXT` in `Client.html` / `WizardClient.html`.
+Texts: `BUSY_TEXT` in `WizardClient.html`.
 
-1. **Квитанция ЕПД (bill).** Choose the month's EPD PDF.
-   - The page shows the month and the parsed totals.
-   - It shows the bill's status: «новая» (new), «уже загружена» (already stored), «уже выставлена» (already invoiced, so its amounts aren't charged again) or «только справочно» (reference only, older than `FIRST_BILLABLE_MONTH`).
-   - You can skip this step if there's no new bill. Tariffs then come from the newest stored EPD.
+The page is three steps, each with an explanation in plain Russian, for people who are not technical. Design:
+`docs/superpowers/specs/2026-12-01-landlord-wizard-design.md`.
+
+1. **Квитанция (bill).** Choose the month's EPD PDF.
+   - The tariffs the invoice will use appear at once, with what goes into the invoice whole (heating, hot-water
+     heating), the recalculations and, collapsed, what the owner pays.
+   - It says in words whether the bill goes into the invoice: new, already stored, already invoiced (its amounts aren't
+     charged again) or reference only (older than `FIRST_BILLABLE_MONTH`).
+   - No new bill → «Новой квитанции нет»: the tariffs of the newest stored bill are shown and used.
 2. **Показания (readings).**
    - Set the reading date. It defaults to today and becomes the invoice ID.
    - Add the 4 photos: cold water, hot water, T1, T2.
    - Gemini fills in the four values. Check each one against its photo and against the previous reading shown under the field, and fix any it got wrong.
    - Readings that look doubtful, are lower than last time, or are unusually high are highlighted.
    - If Gemini is unavailable, type the values in yourself.
-3. **Счёт (invoice).** Press «Рассчитать» (calculate).
+   - «Показаний в этом месяце нет» is available only with a new bill from step 1.
+3. **Счёт (invoice).**
    - Switch recalculation lines on or off.
    - Optionally add an adjustment with a description and an amount. A negative amount is in the tenant's favour.
    - Check the preview, then press «Сохранить и скачать PDF» (save and download PDF).
@@ -466,14 +465,23 @@ The same window is in «помощник». Texts: `BUSY_TEXT` in `Client.html` 
 
 You need either a bill or readings to calculate. If you skip a month, the next invoice picks up every bill that hasn't been invoiced yet.
 
-**«Прошлые счета» (past invoices).** This lists every invoice, including the imported history. The «PDF» button rebuilds that invoice's PDF from the sheet.
+**«Прошлые счета» (past invoices)**, collapsed. It lists every invoice, including the imported history; each one opens
+to show the invoice itself and has «Скачать PDF», which rebuilds the PDF from the sheet.
+
+**«Старые квитанции» (old bills)**, collapsed, loads past bills into the sheet and the report: pick any number of
+PDFs, check the list (month, «Начислено», what will happen with each file), press «Записать новые квитанции». No readings
+are needed and no invoice is created. A month that is already in «ЕПД» is never changed, so the same files can be
+chosen again safely. A bill from November 2026 on that was not billed yet goes into the next invoice. The layout is
+tested on bills from November 2025 on; an older one that can't be read is listed with the reason and the rest are stored.
+
+**Access.** The page opens only under the owner's Google account (`access: MYSELF`). Letting other accounts use it is a
+separate security decision: whoever can open the link can write to the sheet and Drive.
 
 **Sheet menu «RKS»:**
 
 | Item | What it does |
 |---|---|
-| Открыть приложение | link to the web app (the old page, the default) |
-| Открыть новую версию (помощник) | link to the wizard on its beta deployment; «ещё не выпущена» while `WIZARD_DEPLOYMENT_ID` is not set |
+| Открыть приложение | link to the web app |
 | Перестроить отчёт | rebuild «Отчёт» (it is also rebuilt after every save) |
 | Самопроверка отчёта | compare the sheet formulas with the reference totals computed in code |
 | Обновить список файлов | rewrite the «Файлы» tab from Drive (also done after every save) |
@@ -481,7 +489,7 @@ You need either a bill or readings to calculate. If you skip a month, the next i
 
 Every item ends with a dialog in Russian that has two parts: «Что делает этот пункт» (the explanation) and «Результат» (what happened this time: counts and period, «Расхождений нет» or the list of differences, or «Не получилось» with the reason). The slow items («Перестроить отчёт», «Обновить список файлов») also show a toast while they work. The explanations and the wording of the results are in `app/gas/MenuInfo.js` (`MENU_ITEMS`), and `onOpen` builds the menu from the same list, so a new item gets its explanation by being added there.
 
-**Welcome window.** When the owner opens the sheet, a small window appears (`welcomeOnOpen` in `Menu.js`, text in `MenuInfo.js`). Once the new version is released (`WIZARD_DEPLOYMENT_ID` set), it offers the choice: the default is the big button «Открыть помощник (новая версия)» (it has the focus, so Enter opens it), and under it a small link «Старая версия». Without `WIZARD_DEPLOYMENT_ID` it has the single button «Открыть приложение RKS». It does not block the sheet and can just be closed. It is shown only if the person opening the sheet is the sheet's owner (the active user's email equals the owner's). The app link works for the owner alone, so anybody the sheet is shared with, and any case where the check can't be made, sees no window.
+**Welcome window.** When the owner opens the sheet, a small window appears (`welcomeOnOpen` in `Menu.js`, text in `MenuInfo.js`). It has a single button, «Открыть приложение RKS». It does not block the sheet and can just be closed. It is shown only if the person opening the sheet is the sheet's owner (the active user's email equals the owner's). The app link works for the owner alone, so anybody the sheet is shared with, and any case where the check can't be made, sees no window.
 
 Google does not let the plain `onOpen` (a *simple trigger*) show a window: it fails with «Specified permissions are not sufficient to call Ui.showModelessDialog». So the window comes from an *installable* trigger, which has to be added once: *Extensions → Apps Script → Triggers (clock icon) → Add Trigger*, function `welcomeOnOpen`, event source «From spreadsheet», event type «On open», Save. A new sheet needs the same step. To switch the window off, delete that trigger.
 
@@ -497,61 +505,6 @@ To put one of them back in the menu, add an `.addItem(...)` line to `onOpen` in 
 
 ---
 
-## Wizard (beta)
-
-The same app as a three-step wizard with an explanation in plain Russian on every step, for people who are not
-technical. Design: `docs/superpowers/specs/2026-12-01-landlord-wizard-design.md`.
-
-1. **Квитанция.** Upload the EPD PDF; the tariffs the invoice will use appear at once, with what goes into the invoice
-   whole (heating, hot-water heating), the recalculations and, collapsed, what the owner pays. No new bill →
-   «Новой квитанции нет»: the tariffs of the newest stored bill are shown and used.
-2. **Показания.** Date, the 4 photos, the four values with the previous reading and the consumption under each.
-   «Показаний в этом месяце нет» is available only with a new bill from step 1.
-3. **Счёт.** Total, recalculation checkboxes, an optional adjustment, the preview, «Сохранить и скачать PDF».
-
-«Прошлые счета» is collapsed; every invoice in it opens to show the invoice itself and has «Скачать PDF».
-
-**«Старые квитанции»** (also collapsed, wizard only) loads past bills into the sheet and the report: pick any number of
-PDFs, check the list (month, «Начислено», what will happen with each file), press «Записать новые квитанции». No readings
-are needed and no invoice is created. A month that is already in «ЕПД» is never changed, so the same files can be
-chosen again safely. A bill from November 2026 on that was not billed yet goes into the next invoice. The layout is
-tested on bills from November 2025 on; an older one that can't be read is listed with the reason and the rest are stored.
-Settings are collapsed too. Calculation and saving are the same server code as the old page: **an invoice saved in the
-wizard is a real one**.
-
-**Where it lives.** The wizard has its own web app deployment, `<WIZARD_DEPLOYMENT_ID>`, so the main link
-(`<WEBAPP_DEPLOYMENT_ID>`), «RKS → Открыть приложение» and the welcome window keep serving the old page. The wizard is
-opened with «RKS → Открыть новую версию (помощник)».
-
-| Command | Moves |
-|---|---|
-| `npm run deploy -- "…"` | only the main deployment (old page by default) |
-| `npm run deploy:beta -- "…"` | only the wizard deployment |
-
-Both push the same code first (`clasp push -f`), which is what the sheet menu runs. A push from a checkout without the
-generated files would delete them in Apps Script, so `deploy:beta` stops if `gas/HistoryData.js` or
-`gas/InboxManifest.js` is missing (`npm run history`, `npm run inbox`).
-
-**First release** (once):
-
-```powershell
-cd app
-clasp create-deployment -d "RKS помощник (бета)"   # prints AKfycb… → WIZARD_DEPLOYMENT_ID in ../.env
-npm run history; npm run inbox; npm test
-npm run deploy:beta -- "помощник: первая версия"
-```
-
-After merging the wizard into `main`, ship both when the shared code changes: `npm run deploy` and `npm run deploy:beta`.
-
-**Access.** Like the old page, the wizard opens only under the owner's Google account (`access: MYSELF`). Letting other
-accounts use it is a separate security decision: whoever can open the link can write to the sheet and Drive.
-
-**Making it the default (later, the owner's call).** `doGet` serves `Wizard` without the parameter, `npm run deploy`,
-remove the menu item «Открыть новую версию (помощник)», then delete `Index.html` / `Client.html` and move the helpers
-shared with `WizardClient.html` into one place.
-
----
-
 ## Settings and secrets
 
 ### Local: `.env` (repo root, never in git)
@@ -563,7 +516,6 @@ All deployment-specific identifiers live here and nowhere in the tracked code or
 | `SPREADSHEET_ID` | `Env.js` → `openBook()`; `.clasp.json` `parentId` | the Google Sheet |
 | `SCRIPT_ID` | `.clasp.json` `scriptId` | the Apps Script project bound to the sheet |
 | `WEBAPP_DEPLOYMENT_ID` | `Env.js` → menu link; `npm run deploy` | the web app deployment (`AKfycb…`) |
-| `WIZARD_DEPLOYMENT_ID` | `Env.js` → «Открыть новую версию (помощник)»; `npm run deploy:beta` | the wizard's own (beta) deployment; optional |
 | `COLD_METER_SERIAL`, `HOT_METER_SERIAL` | `Env.js` → Gemini prompt | water meter serial numbers |
 | `GEMINI_API_KEY`, `MODEL_NAME` | `npm run secrets`, `npm run eval` | never copied into `Env.js` |
 | `POWER_METER_SERIAL`, `EPD_ACCOUNT_NUMBER` | nothing (reference only) | electricity meter serial, EPD personal account |
@@ -608,7 +560,6 @@ Run everything from `app/`:
 | `npm run env` | builds `gas/Env.js` and `.clasp.json` from `../.env` |
 | `npm run push` | `npm run env`, then `clasp push -f` |
 | `npm run deploy [-- "description"]` | `npm run push`, then `clasp update-deployment <WEBAPP_DEPLOYMENT_ID>` |
-| `npm run deploy:beta [-- "description"]` | checks the generated files, `npm run push`, then `clasp update-deployment <WIZARD_DEPLOYMENT_ID>` |
 | `npm run history` | builds `gas/HistoryData.js` for `importHistory` |
 | `npm run inbox` | builds `gas/InboxManifest.js` (dated folders, file names and sizes of `inbox/`) for `menuOrganizeDrive` and the check of `menuVerifyInbox` |
 | `npm run secrets` | builds `gas/Secrets.js` from `../.env` |

@@ -18,15 +18,14 @@ node --test test/invoice.test.mjs             # one file
 node --test --test-name-pattern="README worked example" test/readmeExample.test.mjs   # one test
 npm run push                                  # regenerate Env.js, then clasp push -f
 npm run deploy -- "what changed"              # push + move the main web app deployment
-npm run deploy:beta -- "what changed"         # push + move only the wizard's deployment
 ```
 
 `README.md` «Tests and local tools» lists the other scripts (`history`, `inbox`, `secrets`, `eval`).
 
 ## Push and deploy are production
 
-There is no staging: the script, the sheet and the Drive folder are the live ones, and an invoice saved from either
-web page is real. `push`, `deploy` and `deploy:beta` all run `clasp push -f`, which makes the remote project match
+There is no staging: the script, the sheet and the Drive folder are the live ones, and an invoice saved from the web
+page is real. `push` and `deploy` both run `clasp push -f`, which makes the remote project match
 the local `app/gas/` exactly and changes what the sheet menu runs immediately.
 
 A fresh clone or worktree lacks the git-ignored `.env`, `inbox/`, `app/node_modules/`, `gas/HistoryData.js` and
@@ -36,7 +35,7 @@ A fresh clone or worktree lacks the git-ignored `.env`, `inbox/`, `app/node_modu
   `history`, `invoice`, `invoiceView`, `rows`, `wizard`. A junction to the main checkout's `inbox/` fixes this;
   delete the junction itself (non-recursively) before removing the worktree.
 - Before pushing or deploying, copy `.env`, `HistoryData.js` and `InboxManifest.js` from a checkout that has them.
-  Only `deploy:beta` checks for them; `push` and `deploy` silently delete the missing ones from Apps Script.
+  Nothing checks for them: `push` and `deploy` silently delete the missing ones from Apps Script.
 
 ## Architecture
 
@@ -63,15 +62,15 @@ migrated: headers are written only into an empty tab.
 **The report is computed twice on purpose.** `reportLayout` emits sheet formulas and `monthlySummary` computes the
 same totals in code; «Самопроверка отчёта» compares them. Change both together.
 
-**Two web pages, one server.** `doGet` serves `Index.html`/`Client.html` by default and `Wizard.html`/
-`WizardClient.html` with `?ui=wizard`, each on its own deployment. The client helpers are copied, not shared, so a
-UI fix usually applies to both. Every `call('api…')` needs a `BUSY_TEXT` entry in that client (tested).
+**One web page.** `doGet` serves `Wizard.html` (three steps) with `WizardClient.html` and `WizardStyles.html`;
+`WizardApi.js` and `BillImport.js` hold most of its server side. Every `call('api…')` needs a `BUSY_TEXT` entry in
+the client (tested).
 
 **Menu.** `onOpen`, the help window and the result dialogs are all driven by `MENU_ITEMS` in `MenuInfo.js`.
 
 ## Conventions
 
-- Everything the owner or tenant reads is in Russian. The wizard is called «помощник», never «мастер» (tested).
+- Everything the owner or tenant reads is in Russian. The app is just «приложение»: no «помощник», «мастер» or version names (tested).
 - IDs, links, meter serials and keys live only in `.env` (see `.env.example`); tracked code and docs refer to them as
   `<KEY_NAME>`, and code reads them through `env('NAME')` at call time. `inbox/` holds private bills and photos.
 - The app never rewrites an earlier invoice: no retroactive corrections.

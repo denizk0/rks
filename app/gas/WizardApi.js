@@ -1,6 +1,6 @@
-// The three-step wizard (Wizard.html, opened with ?ui=wizard): pure helpers + read-only endpoints.
+// Server logic of the app page (Wizard.html, three steps): pure helpers + read-only endpoints.
 // Named WizardApi.js, not Wizard.js: Apps Script names files without the extension, and Wizard.html exists.
-// Saving and the invoice calculation are the same as on the old page (apiPreviewInvoice / apiSaveInvoice).
+// Saving and the invoice calculation are in Api.js (apiPreviewInvoice / apiSaveInvoice).
 // Spec: docs/superpowers/specs/2026-12-01-landlord-wizard-design.md
 
 var WIZARD_METER_LABELS = {
@@ -46,7 +46,7 @@ function wizardTariffs(bill) {
   };
 }
 
-/** The uploaded bill's status in plain words; `usable` = it goes into the new invoice (as on the old page). */
+/** The uploaded bill's status in plain words; `usable` = it goes into the new invoice. */
 function wizardBillStatus(r) {
   if (!r.billable) {
     return { usable: false, text: 'Старая квитанция (раньше чем ' + monthNameRu(FIRST_BILLABLE_MONTH) + ') — только для справки, в счёт не войдёт.' };
@@ -56,7 +56,7 @@ function wizardBillStatus(r) {
   return { usable: true, text: 'Новая квитанция — войдёт в счёт.' };
 }
 
-/** apiParseBill's answer for one parsed bill, plus what the wizard shows about it. */
+/** One parsed bill: whether it is stored, invoiced and billable, plus what step 1 shows about it. */
 function wizardParsedBill(st, bill) {
   var r = {
     bill: bill,
@@ -75,7 +75,7 @@ function wizardParsedBill(st, bill) {
   return r;
 }
 
-/** Start state of the wizard: what apiGetState gives, plus the tariffs of the latest saved bill. */
+/** Start state of the page: last readings and invoice, unbilled months, settings, tariffs of the latest saved bill. */
 function wizardStateFrom(st, settings) {
   var latest = latestBill(st.bills);
   return {

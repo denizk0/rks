@@ -2,9 +2,8 @@
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
 
-// The three-step wizard (Wizard.html). Server: WizardApi.js (start state, bill, past invoice view) and the same
-// apiReadMeters / apiPreviewInvoice / apiSaveInvoice / apiListInvoices / apiInvoicePdf / apiSaveSettings
-// as the old page. «Старые квитанции» (BillImport.js) is only here. The helpers below are copied from Client.html so the old page stays untouched.
+// The page script of Wizard.html: three steps, past invoices, «Старые квитанции» and settings. Server: WizardApi.js
+// (start state, bill, past invoice view), BillImport.js (old bills) and Api.js (meters, preview, save, settings).
 
 const $ = id => document.getElementById(id);
 const KEYS = ['cold', 'hot', 'day', 'night'];

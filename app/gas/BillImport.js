@@ -1,4 +1,4 @@
-// «Старые квитанции» (wizard): ЕПД of any month are stored in «ЕПД» and Drive without readings and without an
+// «Старые квитанции»: ЕПД of any month are stored in «ЕПД» and Drive without readings and without an
 // invoice. A month the sheet already has is never touched. Pure planning above, endpoints below.
 // Spec: docs/superpowers/specs/2026-11-30-rks-tenant-billing-design.md, «Загрузка старых квитанций».
 

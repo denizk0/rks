@@ -67,45 +67,15 @@ function buildSaveRecords(state, payload, invoice, refs) {
 
 // ---- Apps Script endpoints ----
 
-/** The old page by default; the three-step wizard (Wizard.html) only with ?ui=wizard. */
-function doGet(e) {
-  var wizard = !!(e && e.parameter && e.parameter.ui === 'wizard');
-  return HtmlService.createTemplateFromFile(wizard ? 'Wizard' : 'Index').evaluate()
-    .setTitle(wizard ? 'RKS — счёт арендатору (новая версия)' : 'RKS — счёт арендатору')
+/** The one page of the app. Old links with «?ui=wizard» open it too: the parameter is ignored. */
+function doGet() {
+  return HtmlService.createTemplateFromFile('Wizard').evaluate()
+    .setTitle('RKS — счёт арендатору')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 function include(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
-}
-
-function apiGetState() {
-  var st = loadState(openBook());
-  var latest = latestBill(st.bills);
-  return {
-    lastReadings: st.lastReadings,
-    lastInvoice: st.lastInvoice ? { id: st.lastInvoice.id, total: st.lastInvoice.total, from: st.lastInvoice.from, to: st.lastInvoice.to } : null,
-    pendingMonths: pendingBills(st.bills, st.invoicedMonths).map(function (b) { return b.month; }),
-    latestBillMonth: latest ? latest.month : null,
-    firstBillableMonth: FIRST_BILLABLE_MONTH,
-    settings: { hasKey: hasApiKey(), model: getSetting('MODEL_NAME') || DEFAULT_MODEL, footer: getSetting('INVOICE_FOOTER') || '' },
-  };
-}
-
-function apiParseBill(items) {
-  var bill;
-  try {
-    bill = parseBill(items);
-  } catch (e) {
-    return { error: e.message, code: e.code || '' };
-  }
-  var st = loadState(openBook());
-  return {
-    bill: bill,
-    stored: st.bills.some(function (b) { return b.month === bill.month; }),
-    invoiced: st.invoicedMonths.indexOf(bill.month) >= 0,
-    billable: bill.month >= FIRST_BILLABLE_MONTH,
-  };
 }
 
 function apiReadMeters(req) {
