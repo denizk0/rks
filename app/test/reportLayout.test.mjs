@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadGas, plain } from './gas-context.mjs';
 
 const g = loadGas();
-const L = g.reportLayout(['2026-10', '2026-11']);
+const L = g.reportLayout(['2026-10', '2026-11'], ['2026-10', '2026-11']);
 
 test('headers list every group with по ЕПД / арендатор and the totals', () => {
   const titles = plain(g.REPORT_GROUPS.map(x => x.title));
@@ -60,4 +60,79 @@ test('year share counts only months that have a bill, so it never compares unlik
   assert.equal(y[3 + 2 * n], `=SUM(${g.columnLetter(4 + 2 * n)}3:${g.columnLetter(4 + 2 * n)}4)`);
   assert.equal(y[4 + 2 * n], `=IF(SUM(${R}3:${R}4)>0,SUMIF(${R}3:${R}4,">0",${S}3:${S}4)/SUM(${R}3:${R}4),"")`);
   assert.equal(y.length, L.header1.length);
+});
+
+// Months without a ЕПД: before the first one (history), and after the last one (the bill has not arrived yet).
+// Sheet rows: 3 = 2026-09 (no ЕПД), 4 = 2026-10, 5 = 2026-11, 6 = 2026-12 (not yet), 7 = 2027-01 (not yet).
+const G = g.reportLayout(['2026-09', '2026-10', '2026-11', '2026-12', '2027-01'], ['2026-10', '2026-11']);
+const groups = g.REPORT_GROUPS.length;
+const BILL = 1 + 2 * groups; // array indexes of the «Итого» columns
+const TENANT = BILL + 1;
+const OWNER = BILL + 2;
+const SHARE = BILL + 3;
+const rowOf = key => plain(G.rows.find(r => r[0] === key));
+const billCells = r => Array.from({ length: groups }, (_, i) => r[1 + 2 * i]);
+
+test('a month without a ЕПД has empty «по ЕПД» cells, not zeros, and keeps the tenant figures', () => {
+  for (const month of ['2026-09', '2026-12']) {
+    const r = rowOf(month);
+    assert.deepEqual(billCells(r), Array(groups).fill(''), month);
+    for (let i = 0; i < groups; i++) assert.match(r[2 + 2 * i], /^=SUMIFS\('Начисления'/, month);
+    assert.match(r[TENANT], /^=C\d\+E\d/, month);
+    assert.equal(r[OWNER], '', month);
+    assert.equal(r[SHARE], '', month);
+  }
+});
+
+test('only months after the last ЕПД say the bill is still to come', () => {
+  assert.equal(rowOf('2026-09')[BILL], '');
+  assert.equal(rowOf('2026-12')[BILL], 'ЕПД ещё нет');
+  assert.match(rowOf('2026-11')[BILL], /^=B5\+D5/);
+});
+
+test('year totals of the tenant count only the months that have a ЕПД, so the year row adds up', () => {
+  const y = rowOf('2026');
+  const R = g.columnLetter(1 + BILL);
+  for (const i of [...Array.from({ length: groups }, (_, k) => 2 + 2 * k), TENANT]) {
+    const c = g.columnLetter(1 + i);
+    assert.equal(y[i], `=SUMIF(${R}3:${R}6,">0",${c}3:${c}6)`);
+  }
+  assert.equal(y[1], '=SUM(B3:B6)');
+  assert.equal(y[BILL], `=SUM(${R}3:${R}6)`);
+  const T = g.columnLetter(1 + OWNER);
+  assert.equal(y[OWNER], `=SUM(${T}3:${T}6)`);
+});
+
+test('a year with no ЕПД at all shows no totals', () => {
+  const y = rowOf('2027');
+  assert.equal(y[BILL], 'ЕПД ещё нет');
+  assert.deepEqual(y.filter((_, i) => i !== 0 && i !== BILL), Array(G.header1.length - 2).fill(''));
+});
+
+// Report.js is an adapter; a recording stand-in for the sheet checks what it writes there.
+test('rebuildReport tells the layout which months have a ЕПД', () => {
+  const written = [];
+  const any = () => new Proxy(function () {}, { get: () => () => any() });
+  const range = (row, col) => {
+    const r = new Proxy({}, {
+      get: (_, name) => (...args) => {
+        if (name === 'setValues') written.push({ row, col, values: plain(args[0]) });
+        return r;
+      },
+    });
+    return r;
+  };
+  const sheet = new Proxy({
+    getCharts: () => [], getMaxRows: () => 100, getMaxColumns: () => 30, getRange: range, newChart: any,
+  }, { get: (target, name) => target[name] || (() => undefined) });
+
+  const ctx = loadGas();
+  ctx.readRows_ = (_, key) => (key === 'bills' ? [['2026-11']] : [['2026-12-21', '2026-12']]);
+  ctx.rebuildReport({ getSheetByName: () => sheet });
+
+  const months = written.find(w => w.row === 3 && w.col === 1).values;
+  assert.deepEqual(months.map(r => r[0]), ['2026-11', '2026-12']);
+  assert.match(months[0][1], /^=SUMIFS\('ЕПД'/);
+  assert.equal(months[1][1], '');
+  assert.equal(months[1][BILL], 'ЕПД ещё нет');
 });

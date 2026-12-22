@@ -12,8 +12,9 @@ function reportMonths_(billRows, chargeRows) {
 
 function rebuildReport(ss) {
   ss = ss || openBook();
-  var months = reportMonths_(readRows_(ss, 'bills'), readRows_(ss, 'charges'));
-  var L = reportLayout(months);
+  var billRows = readRows_(ss, 'bills');
+  var months = reportMonths_(billRows, readRows_(ss, 'charges'));
+  var L = reportLayout(months, billRows.map(function (r) { return String(r[0]); }));
   var width = L.header1.length;
   var years = L.rows.length - months.length;
   var lastRow = years ? L.yearsStartRow + years - 1 : 2 + months.length;

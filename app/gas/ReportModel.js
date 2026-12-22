@@ -30,6 +30,7 @@ function columnLetter(n) {
 }
 
 var REPORT_FIRST_ROW = 3; // rows 1–2 are headers
+var REPORT_NO_BILL_YET = 'ЕПД ещё нет';
 
 function sumifsBill_(month, article) {
   return 'SUMIFS(\'' + TAB.bills + '\'!I:I,\'' + TAB.bills + '\'!A:A,"' + month + '",\'' + TAB.bills + '\'!D:D,"' + article + '")';
@@ -43,8 +44,11 @@ function sumifsTenant_(month, article) {
  * Report sheet layout: two header rows, one formula row per month (sheet rows from 3),
  * then one SUM row per year. Columns: A month; per group "по ЕПД" | "арендатор";
  * then totals "по ЕПД" | "арендатор" | "собственник" | "доля арендатора".
+ * `billMonths` are the months that have a ЕПД. A month without one has empty «по ЕПД», «собственник» and share cells
+ * (not zeros); after the last ЕПД its «по ЕПД» total says that the bill is still to come. Year totals count only
+ * months with a ЕПД, in every column, so «по ЕПД» − «арендатор» = «собственник» holds in them too.
  */
-function reportLayout(months) {
+function reportLayout(months, billMonths) {
   var n = REPORT_GROUPS.length;
   var header1 = ['Месяц'];
   var header2 = [''];
@@ -54,7 +58,11 @@ function reportLayout(months) {
 
   var billTotalCol = columnLetter(2 + 2 * n);
   var tenantTotalCol = columnLetter(3 + 2 * n);
-  var totalsFor = function (rowNo) {
+  var hasBill = function (m) { return billMonths.indexOf(m) >= 0; };
+  var lastBillMonth = billMonths.slice().sort().pop() || '';
+  var noBillText = function (m) { return m > lastBillMonth ? REPORT_NO_BILL_YET : ''; };
+
+  var totalsFor = function (rowNo, month) {
     var bills = [];
     var tenants = [];
     for (var i = 0; i < n; i++) {
@@ -63,7 +71,8 @@ function reportLayout(months) {
     }
     var R = billTotalCol + rowNo;
     var S = tenantTotalCol + rowNo;
-    // No ЕПД for the month yet: the owner's part is unknown, not «минус всё начисленное арендатору».
+    // No ЕПД for the month: the owner's part is unknown, not «минус всё начисленное арендатору».
+    if (!hasBill(month)) return [noBillText(month), '=' + tenants.join('+'), '', ''];
     return ['=' + bills.join('+'), '=' + tenants.join('+'), '=IF(' + R + '>0,' + R + '-' + S + ',"")',
       '=IF(' + R + '>0,' + S + '/' + R + ',"")'];
   };
@@ -72,28 +81,39 @@ function reportLayout(months) {
     var rowNo = REPORT_FIRST_ROW + idx;
     var row = [m];
     REPORT_GROUPS.forEach(function (gr) {
-      if (gr.title === 'Перерасчёты') {
+      if (!hasBill(m)) {
+        row.push('');
+      } else if (gr.title === 'Перерасчёты') {
         row.push('=SUMIFS(\'' + TAB.bills + '\'!J:J,\'' + TAB.bills + '\'!A:A,"' + m + '",\'' + TAB.bills + '\'!E:E,"<>' + CATEGORY_LABEL.insurance + '")');
       } else {
         row.push('=' + gr.articles.map(function (a) { return sumifsBill_(m, a); }).join('+'));
       }
       row.push('=' + gr.articles.map(function (a) { return sumifsTenant_(m, a); }).join('+'));
     });
-    return row.concat(totalsFor(rowNo));
+    return row.concat(totalsFor(rowNo, m));
   });
 
   var years = [];
   months.forEach(function (m) { if (years.indexOf(m.slice(0, 4)) < 0) years.push(m.slice(0, 4)); });
   years.forEach(function (y) {
-    var first = REPORT_FIRST_ROW + months.findIndex(function (m) { return m.slice(0, 4) === y; });
-    var last = first + months.filter(function (m) { return m.slice(0, 4) === y; }).length - 1;
+    var ofYear = months.filter(function (m) { return m.slice(0, 4) === y; });
+    var first = REPORT_FIRST_ROW + months.indexOf(ofYear[0]);
+    var last = first + ofYear.length - 1;
     var row = [y];
+    if (!ofYear.some(hasBill)) {
+      while (row.length < header1.length) row.push('');
+      row[1 + 2 * n] = noBillText(ofYear[ofYear.length - 1]);
+      rows.push(row);
+      return;
+    }
+    var R = billTotalCol + first + ':' + billTotalCol + last;
     for (var c = 2; c <= 3 + 2 * n + 1; c++) {
       var L = columnLetter(c);
-      row.push('=SUM(' + L + first + ':' + L + last + ')');
+      var range = L + first + ':' + L + last;
+      // «арендатор» columns are the odd ones up to the total: count them only where there is a ЕПД to compare with.
+      var tenant = c % 2 === 1 && c <= 3 + 2 * n;
+      row.push(tenant ? '=SUMIF(' + R + ',">0",' + range + ')' : '=SUM(' + range + ')');
     }
-    // Share over months that have a ЕПД only: tenant charges of months without one have nothing to compare with.
-    var R = billTotalCol + first + ':' + billTotalCol + last;
     var S = tenantTotalCol + first + ':' + tenantTotalCol + last;
     row.push('=IF(SUM(' + R + ')>0,SUMIF(' + R + ',">0",' + S + ')/SUM(' + R + '),"")');
     rows.push(row);
