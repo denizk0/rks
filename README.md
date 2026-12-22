@@ -364,7 +364,7 @@ The sheet, the script project and the web app already exist. You only need the c
    npm run env                 # .env → gas/Env.js + .clasp.json
    clasp login                 # browser sign-in with the sheet owner's account
    clasp list-deployments      # should list WEBAPP_DEPLOYMENT_ID — proves login and access work
-   npm test                    # all 116 tests should pass
+   npm test                    # all tests should pass
    ```
 
 ### B. Brand-new deployment (new sheet or new Google account)
@@ -609,10 +609,11 @@ Run everything from `app/`:
 
 The tests never see the real IDs. They get placeholder values (`TEST_ENV`), so they run without a `.env`.
 
-The suites that parse real bills (`api`, `attribution`, `billParser`, `history`, `invoice`, `invoiceView`, `rows`) read `../inbox/bills/<YYYY-MM-01>/*.pdf`. That folder is private and not in git, so those suites fail with `ENOENT` without it. The rest run on a fresh clone:
+The suites that parse real bills (`api`, `attribution`, `billParser`, `history`, `invoice`, `invoiceView`, `rows`, `wizard`) read `../inbox/bills/<YYYY-MM-01>/*.pdf`. That folder is private and not in git, so those suites fail with `ENOENT` without it. To run all the others on a fresh clone (after `npm install`):
 
 ```powershell
-node --test test/readmeExample.test.mjs test/store.test.mjs test/env.test.mjs test/util.test.mjs test/classify.test.mjs test/readings.test.mjs test/meterAi.test.mjs test/client.test.mjs test/repoSpecs.test.mjs test/reportLayout.test.mjs test/wizardPage.test.mjs test/wizardEntry.test.mjs test/deployBeta.test.mjs
+$needBills = 'api', 'attribution', 'billParser', 'history', 'invoice', 'invoiceView', 'rows', 'wizard'
+node --test (Get-ChildItem test\*.test.mjs | Where-Object { ($_.Name -replace '\.test\.mjs$') -notin $needBills }).FullName
 ```
 
 ---
