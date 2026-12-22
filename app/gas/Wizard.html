@@ -10,7 +10,6 @@
 <div id="busy" class="busy" role="status" aria-live="polite"><div class="busy-box"><span class="spinner"></span><span id="busyText">Загружаю данные…</span></div></div>
 <main>
   <h1>Счёт арендатору</h1>
-  <p class="beta">Новая версия (проба). Старая работает как раньше: меню RKS → «Открыть приложение».</p>
   <div id="state" class="muted">Загрузка…</div>
 
   <ol class="stepper">
@@ -90,7 +89,7 @@
     </details>
     <iframe id="preview" title="Счёт арендатору" hidden></iframe>
     <div id="saveBar">
-      <p class="muted">Счёт сохранится по-настоящему — так же, как в старой версии.</p>
+      <p class="muted">Счёт сохранится по-настоящему: в таблицу и на Google Диск.</p>
       <div class="nav">
         <button type="button" class="secondary" id="back3">← Назад</button>
         <button type="button" id="save" disabled>Сохранить и скачать PDF</button>
@@ -107,6 +106,17 @@
     <summary id="pastTitle">Прошлые счета</summary>
     <p class="muted">Нажмите на счёт, чтобы посмотреть его, или скачайте PDF.</p>
     <div id="pastList" class="muted">Загрузка…</div>
+  </details>
+
+  <details id="old">
+    <summary>Старые квитанции — загрузить в таблицу и отчёт</summary>
+    <p class="muted">Выберите сразу несколько PDF-файлов за любые месяцы. Они попадут в таблицу и отчёт; показания не нужны,
+      счёт арендатору не создаётся. Месяцы, которые уже есть в таблице, не меняются.</p>
+    <label for="oldFiles">Файлы квитанций (PDF)</label>
+    <input type="file" id="oldFiles" accept="application/pdf,.pdf" multiple>
+    <ul id="oldList" class="plain"></ul>
+    <ul id="oldMsgs" class="msgs"></ul>
+    <div class="nav"><button type="button" class="secondary" id="oldSave" disabled>Записать новые квитанции</button></div>
   </details>
 
   <details id="settings">

@@ -2,9 +2,8 @@
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
 
-// The three-step wizard (Wizard.html). Server: WizardApi.js (start state, bill, past invoice view) and the same
-// apiReadMeters / apiPreviewInvoice / apiSaveInvoice / apiListInvoices / apiInvoicePdf / apiSaveSettings
-// as the old page. The helpers below are copied from Client.html so the old page stays untouched.
+// The page script of Wizard.html: three steps, past invoices, «Старые квитанции» and settings. Server: WizardApi.js
+// (start state, bill, past invoice view), BillImport.js (old bills) and Api.js (meters, preview, save, settings).
 
 const $ = id => document.getElementById(id);
 const KEYS = ['cold', 'hot', 'day', 'night'];
@@ -41,6 +40,8 @@ const BUSY_TEXT = {
   apiInvoiceHtml: 'Загружаю счёт…',
   apiInvoicePdf: 'Готовлю PDF…',
   apiSaveSettings: 'Сохраняю настройки…',
+  apiCheckOldBills: 'Читаю квитанции…',
+  apiSaveOldBills: 'Записываю квитанции… не закрывайте страницу.',
 };
 
 function call(fn, ...args) {
@@ -518,6 +519,69 @@ function pastItem(item) {
   d.append(s, msg, frame, actions);
   return d;
 }
+
+// ---------- old bills (collapsed): into the sheet and the report, no invoice ----------
+
+const old = { files: [], plan: [] };
+
+async function readOldBill(file) {
+  try {
+    return { name: file.name, items: await pdfItems(file), base64: await fileToBase64(file) };
+  } catch (e) {
+    return { name: file.name, error: 'файл не открывается как PDF' };
+  }
+}
+
+function renderOldBills() {
+  const cls = { new: 'ok', saved: 'ok', unreadable: 'err', failed: 'err' };
+  $('oldList').replaceChildren(...old.plan.map(p => {
+    const what = p.monthText ? `${p.monthText}, начислено ${p.totalText} ₽` : p.name;
+    const li = el('li', cls[p.status] || 'muted', `${what} — ${p.text}`);
+    li.title = p.name;
+    p.notes.forEach(n => li.append(el('div', 'warn', '⚠ ' + n)));
+    return li;
+  }));
+  const count = old.plan.filter(p => p.status === 'new').length;
+  $('oldSave').disabled = !count;
+  $('oldSave').textContent = count ? `Записать новые квитанции: ${count}` : 'Записать новые квитанции';
+}
+
+$('oldFiles').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  Object.assign(old, { files: [], plan: [] });
+  renderOldBills();
+  $('oldMsgs').replaceChildren();
+  if (!files.length) return;
+  try {
+    old.files = await busy('Читаю квитанции…', () => Promise.all(files.map(readOldBill)));
+    const res = await call('apiCheckOldBills', old.files.map(({ name, items, error }) => ({ name, items, error })));
+    old.plan = res.files;
+    renderOldBills();
+    if (!old.plan.some(p => p.status === 'new')) setList($('oldMsgs'), [['Новых квитанций среди выбранных нет.', 'muted']]);
+  } catch (err) {
+    setList($('oldMsgs'), [['Ошибка: ' + errText(err) + '. Выберите файлы ещё раз.', 'err']]);
+  }
+});
+
+$('oldSave').addEventListener('click', async () => {
+  const picked = old.plan.map((p, i) => (p.status === 'new' ? i : -1)).filter(i => i >= 0);
+  $('oldSave').disabled = true;
+  try {
+    const res = await call('apiSaveOldBills', picked.map(i => old.files[i]));
+    res.files.forEach((p, n) => { old.plan[picked[n]] = p; });
+    renderOldBills();
+    $('oldFiles').value = '';
+    setList($('oldMsgs'), [[`Записано квитанций: ${res.saved}. Они уже в таблице и отчёте.`, res.saved ? 'ok' : 'warn'],
+      ...res.warnings.map(t => [t, 'warn'])]);
+    // A newly stored bill may change the tariffs and what the next invoice contains.
+    invalidate();
+    app.state = await call('apiWizardState');
+    renderState();
+    if (!app.billFile) renderStart();
+  } catch (err) {
+    setList($('oldMsgs'), [['Ошибка записи: ' + errText(err) + '. Выберите файлы ещё раз: записанное повторно не добавится.', 'err']]);
+  }
+});
 
 // ---------- settings ----------
 

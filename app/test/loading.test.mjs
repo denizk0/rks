@@ -1,4 +1,4 @@
-// Both pages (the old one and «помощник») show a loading window while they wait for data, from the first moment
+// The page shows a loading window while it waits for data, from the first moment
 // until everything is fetched, so nobody is left guessing whether the page works.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,6 @@ import path from 'node:path';
 const GAS = path.resolve(import.meta.dirname, '../gas');
 const read = name => fs.readFileSync(path.join(GAS, name), 'utf8');
 const PAGES = [
-  { page: 'Index.html', client: 'Client.html', styles: 'Styles.html' },
   { page: 'Wizard.html', client: 'WizardClient.html', styles: 'WizardStyles.html' },
 ];
 const moduleScript = html => (/<script type="module">([\s\S]*)<\/script>/.exec(html) || [])[1] || '';

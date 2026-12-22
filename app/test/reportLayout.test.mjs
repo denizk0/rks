@@ -42,7 +42,7 @@ test('totals, owner and share reference the row (2026-11 is sheet row 4)', () =>
   const R = g.columnLetter(2 + 2 * n);
   const S = g.columnLetter(3 + 2 * n);
   assert.equal(row[3 + 2 * n], `=IF(${R}4>0,${R}4-${S}4,"")`);
-  assert.equal(row[4 + 2 * n], `=IF(${R}4>0,${S}4/${R}4,"")`);
+  assert.equal(row[4 + 2 * n], `=IF(AND(${R}4>0,${S}4<>0),${S}4/${R}4,"")`);
 });
 
 test('a year total row sums the months of that year', () => {
@@ -50,7 +50,7 @@ test('a year total row sums the months of that year', () => {
   assert.equal(y[1], '=SUM(B3:B4)');
 });
 
-test('year share counts only months that have a bill, so it never compares unlike months', () => {
+test('year share counts only months that have both a bill and tenant payments', () => {
   // Months before the first ЕПД have tenant charges but no bill: dividing all tenant charges
   // by the bills of fewer months gave shares above 100%.
   const n = g.REPORT_GROUPS.length;
@@ -58,7 +58,9 @@ test('year share counts only months that have a bill, so it never compares unlik
   const S = g.columnLetter(3 + 2 * n);
   const y = L.rows.find(r => r[0] === '2026');
   assert.equal(y[3 + 2 * n], `=SUM(${g.columnLetter(4 + 2 * n)}3:${g.columnLetter(4 + 2 * n)}4)`);
-  assert.equal(y[4 + 2 * n], `=IF(SUM(${R}3:${R}4)>0,SUMIF(${R}3:${R}4,">0",${S}3:${S}4)/SUM(${R}3:${R}4),"")`);
+  // A bill of a month with no tenant payments at all (before the tenant history) must not pull the share down.
+  const where = `${R}3:${R}4,">0",${S}3:${S}4,"<>0"`;
+  assert.equal(y[4 + 2 * n], `=IF(SUMIFS(${R}3:${R}4,${where})>0,SUMIFS(${S}3:${S}4,${where})/SUMIFS(${R}3:${R}4,${where}),"")`);
   assert.equal(y.length, L.header1.length);
 });
 

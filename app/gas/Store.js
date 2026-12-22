@@ -111,6 +111,13 @@ function putFile_(folder, blob) {
   return it.hasNext() ? it.next() : folder.createFile(blob);
 }
 
+/** {month, name, base64} -> ЕПД/<YYYY-MM-01>/<name>; returns the file's link. */
+function saveBillFile(root, bill) {
+  var folder = childFolder_(childFolder_(root, 'ЕПД'), billFolderName(bill.month));
+  var blob = Utilities.newBlob(Utilities.base64Decode(bill.base64), 'application/pdf', safeFileName_(bill.name) || 'ЕПД.pdf');
+  return putFile_(folder, blob).getUrl();
+}
+
 /**
  * Writes the files of one saved invoice, each to its own dated folder (names: DriveNames.js):
  *   files.bill      {month, name, base64}   -> ЕПД/<YYYY-MM-01>/<name>        only for a bill month not stored yet
@@ -126,11 +133,7 @@ function saveInvoiceFiles(id, files) {
   refs.folderUrl = invoiceFolder.getUrl();
   if (files.pdf) refs.pdfUrl = putFile_(invoiceFolder, files.pdf).getUrl();
 
-  if (files.bill && files.bill.base64 && files.bill.month) {
-    var billFolder = childFolder_(childFolder_(root, 'ЕПД'), billFolderName(files.bill.month));
-    var blob = Utilities.newBlob(Utilities.base64Decode(files.bill.base64), 'application/pdf', safeFileName_(files.bill.name) || 'ЕПД.pdf');
-    refs.billFileUrl = putFile_(billFolder, blob).getUrl();
-  }
+  if (files.bill && files.bill.base64 && files.bill.month) refs.billFileUrl = saveBillFile(root, files.bill);
 
   var r = files.readings;
   if (r && r.date && r.photos && r.photos.length) {
