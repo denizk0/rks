@@ -50,8 +50,8 @@ test('three steps, each with a «what to do» explanation', () => {
   }
 });
 
-test('past invoices and settings start collapsed', () => {
-  for (const id of ['past', 'settings']) {
+test('past invoices, old bills and settings start collapsed', () => {
+  for (const id of ['past', 'old', 'settings']) {
     const tag = new RegExp(`<details[^>]*id="${id}"[^>]*>`).exec(page);
     assert.ok(tag, `#${id} is a <details>`);
     assert.ok(!/\sopen\b/.test(tag[0]), `#${id} is closed`);

@@ -81,6 +81,7 @@ rks/
     │   ├── MenuInfo.js         #   menu texts (what each item does) and the result dialogs (pure)
     │   ├── History.js          #   one-time `importHistory` (run from the editor)
     │   ├── WizardApi.js        #   the wizard: step-1 tariffs, bill status in plain words, saved invoice HTML (+ read-only api*)
+    │   ├── BillImport.js       #   «Старые квитанции»: which uploaded ЕПД are new + the two endpoints that store them
     │   │   ── web page ──
     │   ├── Index.html          #   page markup (3 steps, past invoices, settings)
     │   ├── Client.html         #   page script: pdf.js, photo resize, calls to api*
@@ -157,6 +158,8 @@ flowchart LR
 | `apiWizardState()` | wizard: `apiGetState` plus the latest bill's tariffs (`wizardTariffs`) and the invoice count |
 | `apiWizardParseBill(items)` | wizard: `apiParseBill` plus the bill status in plain words, its tariffs, the month the invoice takes tariffs from, other unbilled months |
 | `apiInvoiceHtml(id)` | wizard: a saved invoice's HTML (same view as its PDF) for the collapsed past invoices |
+| `apiCheckOldBills(files)` | wizard: what would happen with each uploaded old bill (new, already stored, duplicate, unreadable); writes nothing |
+| `apiSaveOldBills(files)` | wizard: stores the new months in «ЕПД» and Drive under the script lock, no invoice; a stored month is never touched |
 
 ### What «Сохранить» (save) does
 
@@ -181,7 +184,7 @@ The invoice ID is the reading date `YYYY-MM-DD`, or the invoice date if there ar
 | «ЕПД» (bills) | service in a bill month | volume, tariff, charged, recalculation, category, file link; separate rows for the penalty (`штраф`) and late fees (`пени`) |
 | «Счета» (invoices) | invoice | readings from/to, per-meter prev/curr/consumption/tariff/amount, heating, hot-water energy, recalculations, adjustment, total, bill months covered, PDF link |
 | «Начисления» (charges) | (invoice, month, article) | the invoice spread over calendar months; source for the report |
-| «Отчёт» (report) | month | SUMIFS over «ЕПД» and «Начисления»: billed vs. tenant vs. owner per article, tenant share %, yearly totals, 2 charts. A month without a bill has empty bill-side cells («ЕПД ещё нет» in the total once it is newer than the last bill); yearly totals count only months with a bill |
+| «Отчёт» (report) | month | SUMIFS over «ЕПД» and «Начисления»: billed vs. tenant vs. owner per article, tenant share % (only months with tenant payments), yearly totals, 2 charts. A month without a bill has empty bill-side cells («ЕПД ещё нет» in the total once it is newer than the last bill); yearly totals count only months with a bill |
 | «Файлы» (files) | Drive file | catalog of every bill, photo and invoice PDF in Drive: title, category (a reading photo names its meter in brackets: «Фото показаний (ХВС)», «(ГВС)», «(Электричество день)», «(Электричество ночь)»; the name is the photo's Drive description, which the app sets on upload, and which the catalog refresh fills in for the history photos from `test/fixtures/photo-labels.json` via `gas/InboxManifest.js`), date, month, folder, source (рабочая папка / архив), type, size, modified, «Открыть» and «Скачать» links, file ID. Rewritten from Drive after every save and by «RKS → Обновить список файлов». Never edit it by hand |
 
 The old hand-kept tab «[Archive] RKS Meters» (named «RKS Meters» until 2026-12-01) is never touched and nothing reads it: its history was imported into the tabs above. It stays as the archive.
@@ -507,6 +510,12 @@ technical. Design: `docs/superpowers/specs/2026-12-01-landlord-wizard-design.md`
 3. **Счёт.** Total, recalculation checkboxes, an optional adjustment, the preview, «Сохранить и скачать PDF».
 
 «Прошлые счета» is collapsed; every invoice in it opens to show the invoice itself and has «Скачать PDF».
+
+**«Старые квитанции»** (also collapsed, wizard only) loads past bills into the sheet and the report: pick any number of
+PDFs, check the list (month, «Начислено», what will happen with each file), press «Записать новые квитанции». No readings
+are needed and no invoice is created. A month that is already in «ЕПД» is never changed, so the same files can be
+chosen again safely. A bill from November 2026 on that was not billed yet goes into the next invoice. The layout is
+tested on bills from November 2025 on; an older one that can't be read is listed with the reason and the rest are stored.
 Settings are collapsed too. Calculation and saving are the same server code as the old page: **an invoice saved in the
 wizard is a real one**.
 

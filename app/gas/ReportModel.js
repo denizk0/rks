@@ -46,7 +46,8 @@ function sumifsTenant_(month, article) {
  * then totals "по ЕПД" | "арендатор" | "собственник" | "доля арендатора".
  * `billMonths` are the months that have a ЕПД. A month without one has empty «по ЕПД», «собственник» and share cells
  * (not zeros); after the last ЕПД its «по ЕПД» total says that the bill is still to come. Year totals count only
- * months with a ЕПД, in every column, so «по ЕПД» − «арендатор» = «собственник» holds in them too.
+ * months with a ЕПД, in every column, so «по ЕПД» − «арендатор» = «собственник» holds in them too. The share is
+ * narrower: only months with tenant payments, in the month cell and in the year row.
  */
 function reportLayout(months, billMonths) {
   var n = REPORT_GROUPS.length;
@@ -74,7 +75,7 @@ function reportLayout(months, billMonths) {
     // No ЕПД for the month: the owner's part is unknown, not «минус всё начисленное арендатору».
     if (!hasBill(month)) return [noBillText(month), '=' + tenants.join('+'), '', ''];
     return ['=' + bills.join('+'), '=' + tenants.join('+'), '=IF(' + R + '>0,' + R + '-' + S + ',"")',
-      '=IF(' + R + '>0,' + S + '/' + R + ',"")'];
+      '=IF(AND(' + R + '>0,' + S + '<>0),' + S + '/' + R + ',"")'];
   };
 
   var rows = months.map(function (m, idx) {
@@ -115,7 +116,10 @@ function reportLayout(months, billMonths) {
       row.push(tenant ? '=SUMIF(' + R + ',">0",' + range + ')' : '=SUM(' + range + ')');
     }
     var S = tenantTotalCol + first + ':' + tenantTotalCol + last;
-    row.push('=IF(SUM(' + R + ')>0,SUMIF(' + R + ',">0",' + S + ')/SUM(' + R + '),"")');
+    // The share only over months the tenant paid something in: a ЕПД from before the tenant's history is not one.
+    var paid = R + ',">0",' + S + ',"<>0"';
+    var paidBills = 'SUMIFS(' + R + ',' + paid + ')';
+    row.push('=IF(' + paidBills + '>0,SUMIFS(' + S + ',' + paid + ')/' + paidBills + ',"")');
     rows.push(row);
   });
   return { header1: header1, header2: header2, rows: rows, yearsStartRow: REPORT_FIRST_ROW + months.length + 1 };
