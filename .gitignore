@@ -10,3 +10,5 @@ app/gas/Secrets.js
 app/gas/Env.js
 app/.clasp.json
 .superpowers/
+# local-only analyses (not shared through git)
+docs/research/
